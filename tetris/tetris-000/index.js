@@ -112,6 +112,8 @@ const TETROMINO_KEYS = Object.keys(TETROMINOES);
 // Game state
 let board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
 let activePiece = null; // { type, rotIndex, row, col }
+let score = 0;
+const LINE_SCORES = [0, 100, 300, 500, 800]; // 0,1,2,3,4 lines cleared
 
 // Spawn a random piece at the top
 function spawnPiece() {
@@ -198,7 +200,7 @@ function getSidePanelRow(r) {
   // r is 0-indexed (0 = first row inside board)
   switch (r) {
     case 0: return ' SCORE';
-    case 1: return ' 0';
+    case 1: return ' ' + score;
     case 3: return ' LEVEL';
     case 4: return ' 1';
     case 6: return ' NEXT';
@@ -208,6 +210,13 @@ function getSidePanelRow(r) {
     case 10: return ' └────┘';
     default: return '';
   }
+}
+
+// Update just the score value in the side panel
+function renderScore() {
+  const scoreRow = BOARD_TOP + 1 + 1; // row index 1 in panel
+  move(scoreRow, PANEL_LEFT);
+  write((' ' + score).padEnd(PANEL_W) + '│');
 }
 
 function render() {
@@ -271,6 +280,20 @@ if (process.stdin.isTTY) {
   process.stdin.setRawMode(true);
 }
 process.stdin.resume();
+// Clear completed rows, update score, return number of lines cleared
+function clearLines() {
+  let linesCleared = 0;
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (board[r].every(cell => cell !== null)) {
+      board.splice(r, 1);
+      board.unshift(Array(COLS).fill(null));
+      linesCleared++;
+      r++; // re-check same row index after shift
+    }
+  }
+  return linesCleared;
+}
+
 // Lock the active piece onto the board and spawn the next one
 function lockPiece() {
   const cells = getPieceCells(activePiece);
@@ -280,6 +303,11 @@ function lockPiece() {
     }
   }
   activePiece = null;
+  const lines = clearLines();
+  if (lines > 0) {
+    score += LINE_SCORES[lines] || 0;
+    renderScore();
+  }
   spawnPiece();
 }
 
