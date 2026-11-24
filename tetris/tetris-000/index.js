@@ -271,6 +271,16 @@ if (process.stdin.isTTY) {
   process.stdin.setRawMode(true);
 }
 process.stdin.resume();
+// Auto-fall timer
+const FALL_INTERVAL = 800; // ms per row
+setInterval(() => {
+  if (activePiece) {
+    tryMove(1, 0);
+    renderBoard();
+    move(ROWS + 3, 1);
+  }
+}, FALL_INTERVAL);
+
 process.stdin.on('data', (key) => {
   const k = key.toString();
   if (k === 'q' || k === 'Q' || k === '\u0003') {
@@ -283,14 +293,18 @@ process.stdin.on('data', (key) => {
   if (k === '\x1b[D') { // left
     tryMove(0, -1);
     renderBoard();
+    move(ROWS + 3, 1);
   } else if (k === '\x1b[C') { // right
     tryMove(0, 1);
     renderBoard();
+    move(ROWS + 3, 1);
   } else if (k === '\x1b[A') { // up - rotate
     tryRotate();
     renderBoard();
+    move(ROWS + 3, 1);
   } else if (k === '\x1b[B') { // down - soft drop
     tryMove(1, 0);
     renderBoard();
+    move(ROWS + 3, 1);
   }
 });
