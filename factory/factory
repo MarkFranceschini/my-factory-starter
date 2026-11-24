@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Entry point: builds the factory from its own folder, then runs it from the
+# caller's working directory, so relative --seed and --target paths work.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+go build -C "$here" -o "$here/.build/factory" . 
+exec "$here/.build/factory" "$@"

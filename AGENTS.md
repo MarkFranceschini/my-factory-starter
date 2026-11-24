@@ -29,3 +29,9 @@ Skills, in `.agents/skills/` at the repository's root:
 - **implement-fast** — when the student wants you to just build the iteration.
 
 If your harness doesn't load skills, read the skill's `SKILL.md` and follow it.
+
+## Checks
+
+The factory is Go, with godog running `factory/spec/features/` as its suite.
+From `factory/`: `go test ./steps` runs it, leaving out the `@real-agent`
+examples; `go test ./steps -godog.tags=@real-agent` runs those on purpose.
