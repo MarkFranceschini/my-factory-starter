@@ -7,6 +7,6 @@
 - [x] Move the active piece left, right, and rotate it with keyboard input
 - [x] Make the piece fall one row automatically on a timer
 - [x] Detect collisions with walls, floor, and landed pieces; lock the piece when it lands
-- [ ] Clear completed rows and update the score
+- [x] Clear completed rows and update the score
 - [ ] Show a next-piece preview and increase fall speed as the score grows
 - [ ] Display a game-over screen and allow restarting with a keypress
