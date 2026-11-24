@@ -1,6 +1,6 @@
 # Plan
 
-- [ ] Set up the project with npm so `npm start` launches a Node.js entry point
+- [x] Set up the project with npm so `npm start` launches a Node.js entry point
 - [ ] Draw the static game board (border, empty grid, score area, controls) within 24 terminal rows
 - [ ] Define all seven tetrominoes (I, O, T, S, Z, J, L) with their shapes and colours
 - [ ] Spawn a random piece at the top of the board and render it
