@@ -271,11 +271,26 @@ if (process.stdin.isTTY) {
   process.stdin.setRawMode(true);
 }
 process.stdin.resume();
+// Lock the active piece onto the board and spawn the next one
+function lockPiece() {
+  const cells = getPieceCells(activePiece);
+  for (const [r, c] of cells) {
+    if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+      board[r][c] = TETROMINOES[activePiece.type].color;
+    }
+  }
+  activePiece = null;
+  spawnPiece();
+}
+
 // Auto-fall timer
 const FALL_INTERVAL = 800; // ms per row
 setInterval(() => {
   if (activePiece) {
-    tryMove(1, 0);
+    const moved = tryMove(1, 0);
+    if (!moved) {
+      lockPiece();
+    }
     renderBoard();
     move(ROWS + 3, 1);
   }
