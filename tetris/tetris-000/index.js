@@ -224,6 +224,48 @@ hide();
 spawnPiece();
 render();
 
+// Check if a piece position is valid (no wall/floor/board collisions)
+function isValid(piece) {
+  const cells = getPieceCells(piece);
+  for (const [r, c] of cells) {
+    if (c < 0 || c >= COLS) return false;
+    if (r >= ROWS) return false;
+    if (r >= 0 && board[r][c] !== null) return false;
+  }
+  return true;
+}
+
+// Try to move the active piece; returns true if moved
+function tryMove(dr, dc) {
+  if (!activePiece) return false;
+  const next = { ...activePiece, row: activePiece.row + dr, col: activePiece.col + dc };
+  if (isValid(next)) {
+    activePiece = next;
+    return true;
+  }
+  return false;
+}
+
+// Try to rotate the active piece; returns true if rotated
+function tryRotate() {
+  if (!activePiece) return false;
+  const numRots = TETROMINOES[activePiece.type].rotations.length;
+  const next = { ...activePiece, rotIndex: (activePiece.rotIndex + 1) % numRots };
+  if (isValid(next)) {
+    activePiece = next;
+    return true;
+  }
+  // Wall kick: try shifting left or right
+  for (const offset of [-1, 1, -2, 2]) {
+    const kicked = { ...next, col: next.col + offset };
+    if (isValid(kicked)) {
+      activePiece = kicked;
+      return true;
+    }
+  }
+  return false;
+}
+
 // Handle exit
 if (process.stdin.isTTY) {
   process.stdin.setRawMode(true);
@@ -236,5 +278,19 @@ process.stdin.on('data', (key) => {
     clear();
     move(1, 1);
     process.exit(0);
+  }
+  // Arrow keys: ESC [ A/B/C/D
+  if (k === '\x1b[D') { // left
+    tryMove(0, -1);
+    renderBoard();
+  } else if (k === '\x1b[C') { // right
+    tryMove(0, 1);
+    renderBoard();
+  } else if (k === '\x1b[A') { // up - rotate
+    tryRotate();
+    renderBoard();
+  } else if (k === '\x1b[B') { // down - soft drop
+    tryMove(1, 0);
+    renderBoard();
   }
 });
