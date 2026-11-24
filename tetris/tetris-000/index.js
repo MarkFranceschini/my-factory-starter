@@ -109,6 +109,53 @@ const TETROMINOES = {
 
 const TETROMINO_KEYS = Object.keys(TETROMINOES);
 
+// Game state
+let board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+let activePiece = null; // { type, rotIndex, row, col }
+
+// Spawn a random piece at the top
+function spawnPiece() {
+  const type = TETROMINO_KEYS[Math.floor(Math.random() * TETROMINO_KEYS.length)];
+  activePiece = { type, rotIndex: 0, row: 0, col: 3 };
+}
+
+// Get the cells of the active piece in board coordinates
+function getPieceCells(piece) {
+  const { type, rotIndex, row, col } = piece;
+  return TETROMINOES[type].rotations[rotIndex].map(([dr, dc]) => [row + dr, col + dc]);
+}
+
+// Draw a single board cell at board position (r, c) with given color key (or null)
+function drawCell(r, c, colorKey) {
+  const termRow = BOARD_TOP + 1 + r;
+  const termCol = BOARD_LEFT + 1 + c * CELL_W;
+  move(termRow, termCol);
+  if (colorKey) {
+    write(COLORS[colorKey] + '  ' + reset);
+  } else {
+    write(COLORS.empty + '  ' + reset);
+  }
+}
+
+// Render the board cells and active piece
+function renderBoard() {
+  // Draw landed cells
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      drawCell(r, c, board[r][c]);
+    }
+  }
+  // Draw active piece
+  if (activePiece) {
+    const cells = getPieceCells(activePiece);
+    for (const [r, c] of cells) {
+      if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+        drawCell(r, c, TETROMINOES[activePiece.type].color);
+      }
+    }
+  }
+}
+
 // Draw a horizontal line segment
 function hline(row, col, width, left, mid, right) {
   move(row, col);
@@ -166,6 +213,7 @@ function getSidePanelRow(r) {
 function render() {
   clear();
   drawBoard();
+  renderBoard();
   // Park cursor below
   move(ROWS + 3, 1);
   write(reset);
@@ -173,6 +221,7 @@ function render() {
 
 // Main
 hide();
+spawnPiece();
 render();
 
 // Handle exit
