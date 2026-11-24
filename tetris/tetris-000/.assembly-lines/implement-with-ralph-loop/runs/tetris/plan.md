@@ -9,4 +9,4 @@
 - [x] Detect collisions with walls, floor, and landed pieces; lock the piece when it lands
 - [x] Clear completed rows and update the score
 - [x] Show a next-piece preview and increase fall speed as the score grows
-- [ ] Display a game-over screen and allow restarting with a keypress
+- [x] Display a game-over screen and allow restarting with a keypress
