@@ -27,9 +27,87 @@ const PANEL_W = 12; // inner width of side panel
 
 // Colors (background colors for cells)
 const COLORS = {
-  empty: '\x1b[40m',   // black
-  border: '\x1b[37m',  // white fg
+  empty:  '\x1b[40m',   // black
+  border: '\x1b[37m',   // white fg
+  I: '\x1b[46m',        // cyan
+  O: '\x1b[43m',        // yellow
+  T: '\x1b[45m',        // magenta
+  S: '\x1b[42m',        // green
+  Z: '\x1b[41m',        // red
+  J: '\x1b[34m\x1b[44m', // blue
+  L: '\x1b[33m\x1b[103m', // orange (bright yellow bg)
 };
+
+// Tetromino definitions
+// Each shape is an array of [row, col] offsets from the pivot
+// Rotations are stored as arrays of 4 rotations
+const TETROMINOES = {
+  I: {
+    color: 'I',
+    rotations: [
+      [[0,0],[0,1],[0,2],[0,3]],
+      [[0,2],[1,2],[2,2],[3,2]],
+      [[2,0],[2,1],[2,2],[2,3]],
+      [[0,1],[1,1],[2,1],[3,1]],
+    ],
+  },
+  O: {
+    color: 'O',
+    rotations: [
+      [[0,0],[0,1],[1,0],[1,1]],
+      [[0,0],[0,1],[1,0],[1,1]],
+      [[0,0],[0,1],[1,0],[1,1]],
+      [[0,0],[0,1],[1,0],[1,1]],
+    ],
+  },
+  T: {
+    color: 'T',
+    rotations: [
+      [[0,1],[1,0],[1,1],[1,2]],
+      [[0,1],[1,1],[1,2],[2,1]],
+      [[1,0],[1,1],[1,2],[2,1]],
+      [[0,1],[1,0],[1,1],[2,1]],
+    ],
+  },
+  S: {
+    color: 'S',
+    rotations: [
+      [[0,1],[0,2],[1,0],[1,1]],
+      [[0,1],[1,1],[1,2],[2,2]],
+      [[1,1],[1,2],[2,0],[2,1]],
+      [[0,0],[1,0],[1,1],[2,1]],
+    ],
+  },
+  Z: {
+    color: 'Z',
+    rotations: [
+      [[0,0],[0,1],[1,1],[1,2]],
+      [[0,2],[1,1],[1,2],[2,1]],
+      [[1,0],[1,1],[2,1],[2,2]],
+      [[0,1],[1,0],[1,1],[2,0]],
+    ],
+  },
+  J: {
+    color: 'J',
+    rotations: [
+      [[0,0],[1,0],[1,1],[1,2]],
+      [[0,1],[0,2],[1,1],[2,1]],
+      [[1,0],[1,1],[1,2],[2,2]],
+      [[0,1],[1,1],[2,0],[2,1]],
+    ],
+  },
+  L: {
+    color: 'L',
+    rotations: [
+      [[0,2],[1,0],[1,1],[1,2]],
+      [[0,1],[1,1],[2,1],[2,2]],
+      [[1,0],[1,1],[1,2],[2,0]],
+      [[0,0],[0,1],[1,1],[2,1]],
+    ],
+  },
+};
+
+const TETROMINO_KEYS = Object.keys(TETROMINOES);
 
 // Draw a horizontal line segment
 function hline(row, col, width, left, mid, right) {
