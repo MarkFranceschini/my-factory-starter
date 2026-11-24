@@ -151,3 +151,4 @@
 {"time":"2026-11-24T17:20:05.83938Z","kind":"usage","machine":"planner","provider":"anthropic","model":"anthropic/claude-sonnet-4-6","input_tokens":4,"output_tokens":418}
 {"time":"2026-11-24T17:20:05.839461Z","kind":"result","machine":"planner","text":"{\"complete\": true}","result":{"complete":true}}
 {"time":"2026-11-24T17:20:05.839485Z","kind":"end","machine":"planner"}
+{"time":"2026-11-24T17:20:06.19247Z","kind":"run","run":"tetris","state":"finished"}
