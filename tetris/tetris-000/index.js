@@ -348,6 +348,9 @@ function getFallInterval() {
   return Math.max(80, 800 - (level - 1) * 70);
 }
 
+// Game over state
+let gameOver = false;
+
 // Fall timer – stored so it can be reset when level changes
 let fallTimer = null;
 
@@ -361,6 +364,38 @@ function resetFallTimer() {
       move(ROWS + 3, 1);
     }
   }, getFallInterval());
+}
+
+// Display game-over overlay within the board area
+function showGameOver() {
+  if (fallTimer) clearInterval(fallTimer);
+  fallTimer = null;
+  gameOver = true;
+
+  // Overlay two lines in the middle of the board
+  const midRow = BOARD_TOP + 1 + Math.floor(ROWS / 2) - 1;
+  const msg1 = '    GAME  OVER   ';
+  const msg2 = '  R restart  Q quit';
+  // msg1 is 16 chars, board inner is 20 chars; pad to 20
+  move(midRow, BOARD_LEFT + 1);
+  write('\x1b[41m\x1b[37m' + msg1.padEnd(BOARD_INNER_W) + reset);
+  move(midRow + 1, BOARD_LEFT + 1);
+  write('\x1b[41m\x1b[37m' + msg2.padEnd(BOARD_INNER_W) + reset);
+  move(ROWS + 3, 1);
+}
+
+// Reset all game state and restart
+function restartGame() {
+  board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  activePiece = null;
+  nextPieceType = null;
+  score = 0;
+  level = 1;
+  totalLines = 0;
+  gameOver = false;
+  spawnPiece();
+  render();
+  resetFallTimer();
 }
 
 // Lock the active piece onto the board and spawn the next one
@@ -385,6 +420,12 @@ function lockPiece() {
     renderScore();
   }
   spawnPiece();
+  // Check if the newly spawned piece immediately collides → game over
+  if (!isValid(activePiece)) {
+    renderBoard();
+    showGameOver();
+    return;
+  }
   renderNext(); // show new next piece
 }
 
@@ -408,6 +449,13 @@ process.stdin.on('data', (key) => {
     clear();
     move(1, 1);
     process.exit(0);
+  }
+  // Game-over state: only allow restart
+  if (gameOver) {
+    if (k === 'r' || k === 'R') {
+      restartGame();
+    }
+    return;
   }
   // Arrow keys: ESC [ A/B/C/D
   if (k === '\x1b[D') { // left
