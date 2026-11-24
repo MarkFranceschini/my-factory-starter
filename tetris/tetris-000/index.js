@@ -22,8 +22,14 @@ const CELL_W = 2;
 // Board inner width in chars: COLS * CELL_W = 20
 const BOARD_INNER_W = COLS * CELL_W; // 20
 // Side panel starts after board right border
-const PANEL_LEFT = BOARD_LEFT + BOARD_INNER_W + 2; // col after board border
+const PANEL_LEFT = BOARD_LEFT + BOARD_INNER_W + 2; // col after board border = 23
 const PANEL_W = 12; // inner width of side panel
+
+// Preview box: 4 inner rows × 4 cells (8 chars wide), starting at panel row 8
+// Panel left border '│' is at PANEL_LEFT - 1 = 22
+// Preview inner cells start at PANEL_LEFT + 2 = 25 (after space + '│')
+const PREVIEW_ROW_START = BOARD_TOP + 1 + 8; // term row of first inner preview row
+const PREVIEW_COL_START = PANEL_LEFT + 2;    // term col of first preview cell
 
 // Colors (background colors for cells)
 const COLORS = {
@@ -112,12 +118,23 @@ const TETROMINO_KEYS = Object.keys(TETROMINOES);
 // Game state
 let board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
 let activePiece = null; // { type, rotIndex, row, col }
+let nextPieceType = null; // type key of the next piece
 let score = 0;
+let level = 1;
+let totalLines = 0;
 const LINE_SCORES = [0, 100, 300, 500, 800]; // 0,1,2,3,4 lines cleared
 
-// Spawn a random piece at the top
+function randomType() {
+  return TETROMINO_KEYS[Math.floor(Math.random() * TETROMINO_KEYS.length)];
+}
+
+// Spawn a piece at the top (uses nextPieceType if available)
 function spawnPiece() {
-  const type = TETROMINO_KEYS[Math.floor(Math.random() * TETROMINO_KEYS.length)];
+  if (nextPieceType === null) {
+    nextPieceType = randomType();
+  }
+  const type = nextPieceType;
+  nextPieceType = randomType();
   activePiece = { type, rotIndex: 0, row: 0, col: 3 };
 }
 
@@ -158,16 +175,69 @@ function renderBoard() {
   }
 }
 
+// Render the next-piece preview in the side panel
+function renderNext() {
+  if (!nextPieceType) return;
+  const cells = TETROMINOES[nextPieceType].rotations[0];
+
+  // Find bounding box of the piece
+  const minR = Math.min(...cells.map(([r]) => r));
+  const maxR = Math.max(...cells.map(([r]) => r));
+  const minC = Math.min(...cells.map(([, c]) => c));
+  const maxC = Math.max(...cells.map(([, c]) => c));
+  const h = maxR - minR + 1;
+  const w = maxC - minC + 1;
+
+  // Center within 4×4 grid
+  const offR = Math.floor((4 - h) / 2);
+  const offC = Math.floor((4 - w) / 2);
+
+  const grid = Array.from({ length: 4 }, () => Array(4).fill(null));
+  for (const [r, c] of cells) {
+    const gr = r - minR + offR;
+    const gc = c - minC + offC;
+    if (gr >= 0 && gr < 4 && gc >= 0 && gc < 4) {
+      grid[gr][gc] = TETROMINOES[nextPieceType].color;
+    }
+  }
+
+  // Draw 4×4 preview grid
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      move(PREVIEW_ROW_START + r, PREVIEW_COL_START + c * CELL_W);
+      write((grid[r][c] ? COLORS[grid[r][c]] : COLORS.empty) + '  ' + reset);
+    }
+  }
+}
+
 // Draw a horizontal line segment
 function hline(row, col, width, left, mid, right) {
   move(row, col);
   write(left + mid.repeat(width) + right);
 }
 
+function getSidePanelRow(r) {
+  // r is 0-indexed (0 = first row inside board)
+  // Preview box uses 4 inner rows (rows 8-11), borders at 7 and 12
+  switch (r) {
+    case 0:  return ' SCORE';
+    case 1:  return ' ' + score;
+    case 3:  return ' LEVEL';
+    case 4:  return ' ' + level;
+    case 6:  return ' NEXT';
+    case 7:  return ' \u250c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510'; // ┌────────┐
+    case 8:
+    case 9:
+    case 10:
+    case 11: return ' \u2502        \u2502'; // │        │
+    case 12: return ' \u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518'; // └────────┘
+    default: return '';
+  }
+}
+
 // Draw the static board
 function drawBoard() {
   // Top border of board + panel
-  // ┌────────────────────┬────────────┐
   move(BOARD_TOP, BOARD_LEFT);
   write('┌' + '─'.repeat(BOARD_INNER_W) + '┬' + '─'.repeat(PANEL_W) + '┐');
 
@@ -176,10 +246,8 @@ function drawBoard() {
     const termRow = BOARD_TOP + 1 + r;
     move(termRow, BOARD_LEFT);
     write('│');
-    // Empty cells
     write(' '.repeat(BOARD_INNER_W));
     write('│');
-    // Side panel content
     const panelContent = getSidePanelRow(r);
     write(panelContent.padEnd(PANEL_W));
     write('│');
@@ -196,42 +264,28 @@ function drawBoard() {
   write('← → move  ↑ rotate  ↓ drop  Q quit');
 }
 
-function getSidePanelRow(r) {
-  // r is 0-indexed (0 = first row inside board)
-  switch (r) {
-    case 0: return ' SCORE';
-    case 1: return ' ' + score;
-    case 3: return ' LEVEL';
-    case 4: return ' 1';
-    case 6: return ' NEXT';
-    case 7: return ' ┌────┐';
-    case 8: return ' │    │';
-    case 9: return ' │    │';
-    case 10: return ' └────┘';
-    default: return '';
-  }
-}
-
-// Update just the score value in the side panel
+// Update score value in side panel
 function renderScore() {
-  const scoreRow = BOARD_TOP + 1 + 1; // row index 1 in panel
+  const scoreRow = BOARD_TOP + 1 + 1;
   move(scoreRow, PANEL_LEFT);
   write((' ' + score).padEnd(PANEL_W) + '│');
+}
+
+// Update level value in side panel
+function renderLevel() {
+  const levelRow = BOARD_TOP + 1 + 4;
+  move(levelRow, PANEL_LEFT);
+  write((' ' + level).padEnd(PANEL_W) + '│');
 }
 
 function render() {
   clear();
   drawBoard();
   renderBoard();
-  // Park cursor below
+  renderNext();
   move(ROWS + 3, 1);
   write(reset);
 }
-
-// Main
-hide();
-spawnPiece();
-render();
 
 // Check if a piece position is valid (no wall/floor/board collisions)
 function isValid(piece) {
@@ -275,12 +329,7 @@ function tryRotate() {
   return false;
 }
 
-// Handle exit
-if (process.stdin.isTTY) {
-  process.stdin.setRawMode(true);
-}
-process.stdin.resume();
-// Clear completed rows, update score, return number of lines cleared
+// Clear completed rows, update score/level, return number of lines cleared
 function clearLines() {
   let linesCleared = 0;
   for (let r = ROWS - 1; r >= 0; r--) {
@@ -292,6 +341,26 @@ function clearLines() {
     }
   }
   return linesCleared;
+}
+
+// Get fall interval based on current level
+function getFallInterval() {
+  return Math.max(80, 800 - (level - 1) * 70);
+}
+
+// Fall timer – stored so it can be reset when level changes
+let fallTimer = null;
+
+function resetFallTimer() {
+  if (fallTimer) clearInterval(fallTimer);
+  fallTimer = setInterval(() => {
+    if (activePiece) {
+      const moved = tryMove(1, 0);
+      if (!moved) lockPiece();
+      renderBoard();
+      move(ROWS + 3, 1);
+    }
+  }, getFallInterval());
 }
 
 // Lock the active piece onto the board and spawn the next one
@@ -306,27 +375,35 @@ function lockPiece() {
   const lines = clearLines();
   if (lines > 0) {
     score += LINE_SCORES[lines] || 0;
+    totalLines += lines;
+    const newLevel = Math.floor(totalLines / 10) + 1;
+    if (newLevel !== level) {
+      level = newLevel;
+      renderLevel();
+      resetFallTimer(); // speed up
+    }
     renderScore();
   }
   spawnPiece();
+  renderNext(); // show new next piece
 }
 
-// Auto-fall timer
-const FALL_INTERVAL = 800; // ms per row
-setInterval(() => {
-  if (activePiece) {
-    const moved = tryMove(1, 0);
-    if (!moved) {
-      lockPiece();
-    }
-    renderBoard();
-    move(ROWS + 3, 1);
-  }
-}, FALL_INTERVAL);
+// Handle exit
+if (process.stdin.isTTY) {
+  process.stdin.setRawMode(true);
+}
+process.stdin.resume();
+
+// Main
+hide();
+spawnPiece();      // sets activePiece; nextPieceType is now set
+render();
+resetFallTimer();  // start fall timer
 
 process.stdin.on('data', (key) => {
   const k = key.toString();
   if (k === 'q' || k === 'Q' || k === '\u0003') {
+    if (fallTimer) clearInterval(fallTimer);
     show();
     clear();
     move(1, 1);
