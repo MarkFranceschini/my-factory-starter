@@ -150,6 +150,40 @@ function lockPiece() {
   }
 }
 
+/**
+ * Scan the board for complete rows, remove them, award score, update level.
+ * Returns the number of rows cleared.
+ */
+function clearRows() {
+  const full = [];
+  for (let r = 0; r < BOARD_ROWS; r++) {
+    if (state.board[r].every(c => c !== 0)) full.push(r);
+  }
+  if (full.length === 0) return 0;
+
+  // Remove full rows from the board and add blank rows at the top
+  for (const r of full) {
+    state.board.splice(r, 1);
+    state.board.unshift(Array(BOARD_COLS).fill(0));
+  }
+
+  // Scoring (classic Nintendo scoring)
+  const pointsTable = [0, 100, 300, 500, 800];
+  const pts = (pointsTable[full.length] || 800) * state.level;
+  state.score += pts;
+  state.lines += full.length;
+
+  // Level up every 10 lines
+  const newLevel = Math.floor(state.lines / 10) + 1;
+  if (newLevel !== state.level) {
+    state.level = newLevel;
+    // Restart gravity at new speed
+    startGravity();
+  }
+
+  return full.length;
+}
+
 /** Advance one gravity tick: move piece down or lock it. */
 function tick() {
   if (state.paused || state.gameOver) return;
@@ -160,6 +194,7 @@ function tick() {
   } else {
     // Lock and spawn next
     lockPiece();
+    clearRows();
     spawnPiece(state.nextPiece);
     state.nextPiece = randomPiece();
     // Check game over: new piece collides immediately
@@ -372,6 +407,7 @@ function hardDrop() {
   state.score += dropped * 2;
   // Lock immediately
   lockPiece();
+  clearRows();
   spawnPiece(state.nextPiece);
   state.nextPiece = randomPiece();
   if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
