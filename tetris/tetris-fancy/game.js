@@ -109,14 +109,77 @@ const state = {
   rotation: 0,
   pieceRow: 0,
   pieceCol: 3,
+  // Next piece
+  nextPiece: 0,
+  // Game flags
+  paused:   false,
+  gameOver: false,
 };
+
+/** Return a random piece index. */
+function randomPiece() {
+  return Math.floor(Math.random() * PIECES.length);
+}
 
 /** Spawn piece index i at the top. */
 function spawnPiece(i) {
   state.piece    = i;
   state.rotation = 0;
   state.pieceRow = 0;
-  state.pieceCol = 3;
+  state.pieceCol = Math.floor((BOARD_COLS - 4) / 2); // centre
+}
+
+/** Check if position (pieceIdx, rotation, row, col) is valid (no collision). */
+function isValid(pieceIdx, rotation, row, col) {
+  const cells = pieceCells(pieceIdx, rotation, row, col);
+  for (const [r, c] of cells) {
+    if (r < 0 || r >= BOARD_ROWS || c < 0 || c >= BOARD_COLS) return false;
+    if (state.board[r][c] !== 0) return false;
+  }
+  return true;
+}
+
+/** Lock the active piece into the board. */
+function lockPiece() {
+  const cells = pieceCells(state.piece, state.rotation, state.pieceRow, state.pieceCol);
+  const color = PIECES[state.piece].color;
+  for (const [r, c] of cells) {
+    if (r >= 0 && r < BOARD_ROWS && c >= 0 && c < BOARD_COLS) {
+      state.board[r][c] = color;
+    }
+  }
+}
+
+/** Advance one gravity tick: move piece down or lock it. */
+function tick() {
+  if (state.paused || state.gameOver) return;
+
+  const nextRow = state.pieceRow + 1;
+  if (isValid(state.piece, state.rotation, nextRow, state.pieceCol)) {
+    state.pieceRow = nextRow;
+  } else {
+    // Lock and spawn next
+    lockPiece();
+    spawnPiece(state.nextPiece);
+    state.nextPiece = randomPiece();
+    // Check game over: new piece collides immediately
+    if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
+      state.gameOver = true;
+    }
+  }
+  render();
+}
+
+/** Gravity interval handle. */
+let gravityTimer = null;
+
+function gravityInterval() {
+  return Math.max(100, 800 - (state.level - 1) * 70);
+}
+
+function startGravity() {
+  if (gravityTimer) clearInterval(gravityTimer);
+  gravityTimer = setInterval(tick, gravityInterval());
 }
 
 // ── Blessed screen ─────────────────────────────────────────────────────────────
@@ -192,7 +255,12 @@ function renderBoard() {
     }
     lines.push(line);
   }
-  boardBox.setContent(lines.join('\n'));
+  let content = lines.join('\n');
+  if (state.gameOver) {
+    content += '\n\n{center}{bold}{red-fg}GAME OVER{/red-fg}{/bold}{/center}';
+    content += '\n{center}{white-fg}Press R to restart{/white-fg}{/center}';
+  }
+  boardBox.setContent(content);
 }
 
 /**
@@ -256,15 +324,14 @@ function render() {
 
 // ── Input ──────────────────────────────────────────────────────────────────────
 screen.key(['q', 'Q', 'C-c'], () => {
+  if (gravityTimer) clearInterval(gravityTimer);
   screen.destroy();
   process.exit(0);
 });
 
 // ── Boot ───────────────────────────────────────────────────────────────────────
-// Place one locked cell of each color so all 7 tetromino colors are visible
-for (let i = 0; i < PIECES.length; i++) {
-  state.board[16 + Math.floor(i / 5)][i * 1 + 1] = PIECES[i].color;
-}
-// Spawn the I-piece at the top
-spawnPiece(0);
+// Spawn the first piece and prepare next
+state.nextPiece = randomPiece();
+spawnPiece(randomPiece());
+startGravity();
 render();
