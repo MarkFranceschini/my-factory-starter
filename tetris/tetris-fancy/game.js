@@ -15,13 +15,109 @@ const BOARD_DISPLAY_H = BOARD_ROWS + 2;             // 22
 const INFO_W          = 18;
 const TOTAL_W         = BOARD_DISPLAY_W + INFO_W;  // 40
 
+// ── Tetrominoes ───────────────────────────────────────────────────────────────
+// Each piece is an array of rotations; each rotation is an array of [row, col] offsets.
+// Color ids 1-7 match cellColor().
+const PIECES = [
+  // 1 – I (cyan)
+  {
+    color: 1,
+    rotations: [
+      [[0,0],[0,1],[0,2],[0,3]],
+      [[0,0],[1,0],[2,0],[3,0]],
+      [[0,0],[0,1],[0,2],[0,3]],
+      [[0,0],[1,0],[2,0],[3,0]],
+    ],
+  },
+  // 2 – J (blue)
+  {
+    color: 2,
+    rotations: [
+      [[0,0],[1,0],[1,1],[1,2]],
+      [[0,0],[0,1],[1,0],[2,0]],
+      [[0,0],[0,1],[0,2],[1,2]],
+      [[0,1],[1,1],[2,0],[2,1]],
+    ],
+  },
+  // 3 – L (magenta)
+  {
+    color: 3,
+    rotations: [
+      [[0,2],[1,0],[1,1],[1,2]],
+      [[0,0],[1,0],[2,0],[2,1]],
+      [[0,0],[0,1],[0,2],[1,0]],
+      [[0,0],[0,1],[1,1],[2,1]],
+    ],
+  },
+  // 4 – O (yellow)
+  {
+    color: 4,
+    rotations: [
+      [[0,0],[0,1],[1,0],[1,1]],
+      [[0,0],[0,1],[1,0],[1,1]],
+      [[0,0],[0,1],[1,0],[1,1]],
+      [[0,0],[0,1],[1,0],[1,1]],
+    ],
+  },
+  // 5 – S (green)
+  {
+    color: 5,
+    rotations: [
+      [[0,1],[0,2],[1,0],[1,1]],
+      [[0,0],[1,0],[1,1],[2,1]],
+      [[0,1],[0,2],[1,0],[1,1]],
+      [[0,0],[1,0],[1,1],[2,1]],
+    ],
+  },
+  // 6 – T (red)
+  {
+    color: 6,
+    rotations: [
+      [[0,0],[0,1],[0,2],[1,1]],
+      [[0,0],[1,0],[1,1],[2,0]],
+      [[0,1],[1,0],[1,1],[1,2]],
+      [[0,1],[1,0],[1,1],[2,1]],
+    ],
+  },
+  // 7 – Z (white)
+  {
+    color: 7,
+    rotations: [
+      [[0,0],[0,1],[1,1],[1,2]],
+      [[0,1],[1,0],[1,1],[2,0]],
+      [[0,0],[0,1],[1,1],[1,2]],
+      [[0,1],[1,0],[1,1],[2,0]],
+    ],
+  },
+];
+
+/**
+ * Return the absolute [row, col] cells occupied by a piece.
+ */
+function pieceCells(pieceIdx, rotation, row, col) {
+  return PIECES[pieceIdx].rotations[rotation].map(([dr, dc]) => [row + dr, col + dc]);
+}
+
 // ── Game state ─────────────────────────────────────────────────────────────────
 const state = {
-  board:  Array.from({ length: BOARD_ROWS }, () => Array(BOARD_COLS).fill(0)),
-  score:  0,
-  level:  1,
-  lines:  0,
+  board:    Array.from({ length: BOARD_ROWS }, () => Array(BOARD_COLS).fill(0)),
+  score:    0,
+  level:    1,
+  lines:    0,
+  // Active piece
+  piece:    0,              // index into PIECES
+  rotation: 0,
+  pieceRow: 0,
+  pieceCol: 3,
 };
+
+/** Spawn piece index i at the top. */
+function spawnPiece(i) {
+  state.piece    = i;
+  state.rotation = 0;
+  state.pieceRow = 0;
+  state.pieceCol = 3;
+}
 
 // ── Blessed screen ─────────────────────────────────────────────────────────────
 const screen = blessed.screen({
@@ -73,11 +169,21 @@ const controlsBox = blessed.box({
  * state.board[r][c] === 0 → empty dot, otherwise color id.
  */
 function renderBoard() {
+  // Build a view of the board with the active piece overlaid
+  const view = state.board.map(row => row.slice());
+  const cells = pieceCells(state.piece, state.rotation, state.pieceRow, state.pieceCol);
+  const color = PIECES[state.piece].color;
+  for (const [r, c] of cells) {
+    if (r >= 0 && r < BOARD_ROWS && c >= 0 && c < BOARD_COLS) {
+      view[r][c] = color;
+    }
+  }
+
   const lines = [];
   for (let r = 0; r < BOARD_ROWS; r++) {
     let line = '';
     for (let c = 0; c < BOARD_COLS; c++) {
-      const cell = state.board[r][c];
+      const cell = view[r][c];
       if (cell === 0) {
         line += '{gray-fg}··{/gray-fg}';
       } else {
@@ -155,4 +261,10 @@ screen.key(['q', 'Q', 'C-c'], () => {
 });
 
 // ── Boot ───────────────────────────────────────────────────────────────────────
+// Place one locked cell of each color so all 7 tetromino colors are visible
+for (let i = 0; i < PIECES.length; i++) {
+  state.board[16 + Math.floor(i / 5)][i * 1 + 1] = PIECES[i].color;
+}
+// Spawn the I-piece at the top
+spawnPiece(0);
 render();
