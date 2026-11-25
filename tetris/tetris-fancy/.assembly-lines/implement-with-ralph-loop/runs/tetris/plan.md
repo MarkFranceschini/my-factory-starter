@@ -2,7 +2,7 @@
 
 - [x] Set up the project with package.json and an entry point that starts without errors
 - [x] Draw the game board with borders, score panel, and controls within 24 terminal rows
-- [ ] Render the seven tetrominoes in distinct colors on the board
+- [x] Render the seven tetrominoes in distinct colors on the board
 - [ ] Implement piece spawning, gravity, and the game loop tick
 - [ ] Add left/right/rotate/hard-drop keyboard controls
 - [ ] Implement row-clearing logic and score/level tracking
