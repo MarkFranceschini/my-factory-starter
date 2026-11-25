@@ -5,7 +5,7 @@
 - [x] Render the seven tetrominoes in distinct colors on the board
 - [x] Implement piece spawning, gravity, and the game loop tick
 - [x] Add left/right/rotate/hard-drop keyboard controls
-- [ ] Implement row-clearing logic and score/level tracking
+- [x] Implement row-clearing logic and score/level tracking
 - [ ] Add row-clear flash animation
 - [ ] Add background music and sound effects using a terminal-compatible audio package
 - [ ] Add game-over detection and restart prompt
