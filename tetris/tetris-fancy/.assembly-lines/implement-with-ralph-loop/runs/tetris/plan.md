@@ -9,4 +9,4 @@
 - [x] Add row-clear flash animation
 - [x] Add background music and sound effects using a terminal-compatible audio package
 - [x] Add game-over detection and restart prompt
-- [ ] Polish: next-piece preview, level speed increase, and final layout tuning
+- [x] Polish: next-piece preview, level speed increase, and final layout tuning
