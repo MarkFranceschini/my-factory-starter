@@ -1,6 +1,7 @@
 'use strict';
 
 const blessed = require('blessed');
+const audio   = require('./audio');
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 const BOARD_COLS  = 10;
@@ -238,6 +239,7 @@ function tick() {
   } else {
     // Lock piece
     lockPiece();
+    audio.sfxLock();
     const full = findFullRows();
     if (full.length > 0) {
       // Pause gravity during flash
@@ -245,10 +247,13 @@ function tick() {
       gravityTimer = null;
       startFlash(full, () => {
         commitClear(full);
+        audio.sfxClear();
         spawnPiece(state.nextPiece);
         state.nextPiece = randomPiece();
         if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
           state.gameOver = true;
+          audio.stopMusic();
+          audio.sfxGameOver();
         }
         startGravity();
         render();
@@ -258,6 +263,8 @@ function tick() {
       state.nextPiece = randomPiece();
       if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
         state.gameOver = true;
+        audio.stopMusic();
+        audio.sfxGameOver();
       }
       render();
     }
@@ -437,6 +444,7 @@ function moveHoriz(dc) {
   const newCol = state.pieceCol + dc;
   if (isValid(state.piece, state.rotation, state.pieceRow, newCol)) {
     state.pieceCol = newCol;
+    audio.sfxMove();
     render();
   }
 }
@@ -451,6 +459,7 @@ function rotate() {
     if (isValid(state.piece, newRot, state.pieceRow, state.pieceCol + kick)) {
       state.rotation = newRot;
       state.pieceCol += kick;
+      audio.sfxRotate();
       render();
       return;
     }
@@ -479,16 +488,20 @@ function hardDrop() {
   state.score += dropped * 2;
   // Lock piece
   lockPiece();
+  audio.sfxLock();
   const full = findFullRows();
   if (full.length > 0) {
     clearInterval(gravityTimer);
     gravityTimer = null;
     startFlash(full, () => {
       commitClear(full);
+      audio.sfxClear();
       spawnPiece(state.nextPiece);
       state.nextPiece = randomPiece();
       if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
         state.gameOver = true;
+        audio.stopMusic();
+        audio.sfxGameOver();
       }
       startGravity();
       render();
@@ -498,6 +511,8 @@ function hardDrop() {
     state.nextPiece = randomPiece();
     if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
       state.gameOver = true;
+      audio.stopMusic();
+      audio.sfxGameOver();
     }
     render();
   }
@@ -509,14 +524,17 @@ function togglePause() {
   if (state.paused) {
     clearInterval(gravityTimer);
     gravityTimer = null;
+    audio.pauseMusic();
   } else {
     startGravity();
+    audio.startMusic();
   }
   render();
 }
 
 screen.key(['q', 'Q', 'C-c'], () => {
   if (gravityTimer) clearInterval(gravityTimer);
+  audio.stopMusic();
   screen.destroy();
   process.exit(0);
 });
@@ -533,4 +551,5 @@ screen.key(['p', 'P'], () => togglePause());
 state.nextPiece = randomPiece();
 spawnPiece(randomPiece());
 startGravity();
+audio.startMusic();
 render();
