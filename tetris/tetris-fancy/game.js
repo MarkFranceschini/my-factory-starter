@@ -114,6 +114,10 @@ const state = {
   // Game flags
   paused:   false,
   gameOver: false,
+  // Flash animation
+  flashRows:    [],   // row indices currently flashing
+  flashFrame:   0,    // current flash frame counter
+  flashTimer:   null, // setInterval handle during flash
 };
 
 /** Return a random piece index. */
@@ -151,19 +155,26 @@ function lockPiece() {
 }
 
 /**
- * Scan the board for complete rows, remove them, award score, update level.
- * Returns the number of rows cleared.
+ * Scan the board for complete rows and return their indices.
  */
-function clearRows() {
+function findFullRows() {
   const full = [];
   for (let r = 0; r < BOARD_ROWS; r++) {
     if (state.board[r].every(c => c !== 0)) full.push(r);
   }
-  if (full.length === 0) return 0;
+  return full;
+}
+
+/**
+ * Actually remove the given full row indices and award score.
+ */
+function commitClear(full) {
+  if (full.length === 0) return;
 
   // Remove full rows from the board and add blank rows at the top
-  for (const r of full) {
-    state.board.splice(r, 1);
+  // Iterate in reverse so splice indices remain correct
+  for (let i = full.length - 1; i >= 0; i--) {
+    state.board.splice(full[i], 1);
     state.board.unshift(Array(BOARD_COLS).fill(0));
   }
 
@@ -177,32 +188,80 @@ function clearRows() {
   const newLevel = Math.floor(state.lines / 10) + 1;
   if (newLevel !== state.level) {
     state.level = newLevel;
-    // Restart gravity at new speed
     startGravity();
   }
+}
 
+/**
+ * Start a flash animation on the given full rows, then call onDone().
+ */
+const FLASH_FRAMES = 6;   // number of alternating frames
+const FLASH_INTERVAL = 60; // ms per frame
+
+function startFlash(fullRows, onDone) {
+  state.flashRows  = fullRows;
+  state.flashFrame = 0;
+  if (state.flashTimer) clearInterval(state.flashTimer);
+  state.flashTimer = setInterval(() => {
+    state.flashFrame++;
+    if (state.flashFrame >= FLASH_FRAMES) {
+      clearInterval(state.flashTimer);
+      state.flashTimer = null;
+      state.flashRows  = [];
+      onDone();
+    } else {
+      render();
+    }
+  }, FLASH_INTERVAL);
+  render(); // show first flash frame immediately
+}
+
+/**
+ * Scan the board for complete rows, remove them, award score, update level.
+ * Returns the number of rows cleared (synchronously; use startFlash for animation).
+ */
+function clearRows() {
+  const full = findFullRows();
+  if (full.length === 0) return 0;
+  commitClear(full);
   return full.length;
 }
 
 /** Advance one gravity tick: move piece down or lock it. */
 function tick() {
-  if (state.paused || state.gameOver) return;
+  if (state.paused || state.gameOver || state.flashTimer) return;
 
   const nextRow = state.pieceRow + 1;
   if (isValid(state.piece, state.rotation, nextRow, state.pieceCol)) {
     state.pieceRow = nextRow;
+    render();
   } else {
-    // Lock and spawn next
+    // Lock piece
     lockPiece();
-    clearRows();
-    spawnPiece(state.nextPiece);
-    state.nextPiece = randomPiece();
-    // Check game over: new piece collides immediately
-    if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
-      state.gameOver = true;
+    const full = findFullRows();
+    if (full.length > 0) {
+      // Pause gravity during flash
+      clearInterval(gravityTimer);
+      gravityTimer = null;
+      startFlash(full, () => {
+        commitClear(full);
+        spawnPiece(state.nextPiece);
+        state.nextPiece = randomPiece();
+        if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
+          state.gameOver = true;
+        }
+        startGravity();
+        render();
+      });
+    } else {
+      spawnPiece(state.nextPiece);
+      state.nextPiece = randomPiece();
+      if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
+        state.gameOver = true;
+      }
+      render();
     }
   }
-  render();
 }
 
 /** Gravity interval handle. */
@@ -277,15 +336,28 @@ function renderBoard() {
     }
   }
 
+  // Determine which rows are currently flashing (and whether this is a bright frame)
+  const flashSet  = new Set(state.flashRows);
+  const flashBright = state.flashFrame % 2 === 0; // even frames = bright
+
   const lines = [];
   for (let r = 0; r < BOARD_ROWS; r++) {
     let line = '';
-    for (let c = 0; c < BOARD_COLS; c++) {
-      const cell = view[r][c];
-      if (cell === 0) {
-        line += '{gray-fg}··{/gray-fg}';
-      } else {
-        line += `{${cellColor(cell)}-bg}  {/${cellColor(cell)}-bg}`;
+    if (flashSet.has(r)) {
+      // Flash row: alternate between white and blank
+      const bg = flashBright ? 'white' : 'black';
+      const fg = flashBright ? 'black' : 'white';
+      for (let c = 0; c < BOARD_COLS; c++) {
+        line += `{${bg}-bg}{${fg}-fg}▓▓{/${fg}-fg}{/${bg}-bg}`;
+      }
+    } else {
+      for (let c = 0; c < BOARD_COLS; c++) {
+        const cell = view[r][c];
+        if (cell === 0) {
+          line += '{gray-fg}··{/gray-fg}';
+        } else {
+          line += `{${cellColor(cell)}-bg}  {/${cellColor(cell)}-bg}`;
+        }
       }
     }
     lines.push(line);
@@ -361,7 +433,7 @@ function render() {
 
 /** Move the active piece left or right by dc. */
 function moveHoriz(dc) {
-  if (state.paused || state.gameOver) return;
+  if (state.paused || state.gameOver || state.flashTimer) return;
   const newCol = state.pieceCol + dc;
   if (isValid(state.piece, state.rotation, state.pieceRow, newCol)) {
     state.pieceCol = newCol;
@@ -371,7 +443,7 @@ function moveHoriz(dc) {
 
 /** Rotate the active piece (clockwise). */
 function rotate() {
-  if (state.paused || state.gameOver) return;
+  if (state.paused || state.gameOver || state.flashTimer) return;
   const newRot = (state.rotation + 1) % 4;
   // Try the rotation, then try wall-kick offsets
   const kicks = [0, -1, 1, -2, 2];
@@ -387,7 +459,7 @@ function rotate() {
 
 /** Soft-drop: move down one row (scores 1 point). */
 function softDrop() {
-  if (state.paused || state.gameOver) return;
+  if (state.paused || state.gameOver || state.flashTimer) return;
   const nextRow = state.pieceRow + 1;
   if (isValid(state.piece, state.rotation, nextRow, state.pieceCol)) {
     state.pieceRow = nextRow;
@@ -398,22 +470,37 @@ function softDrop() {
 
 /** Hard-drop: drop piece to the lowest valid row (scores 2 per row). */
 function hardDrop() {
-  if (state.paused || state.gameOver) return;
+  if (state.paused || state.gameOver || state.flashTimer) return;
   let dropped = 0;
   while (isValid(state.piece, state.rotation, state.pieceRow + 1, state.pieceCol)) {
     state.pieceRow++;
     dropped++;
   }
   state.score += dropped * 2;
-  // Lock immediately
+  // Lock piece
   lockPiece();
-  clearRows();
-  spawnPiece(state.nextPiece);
-  state.nextPiece = randomPiece();
-  if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
-    state.gameOver = true;
+  const full = findFullRows();
+  if (full.length > 0) {
+    clearInterval(gravityTimer);
+    gravityTimer = null;
+    startFlash(full, () => {
+      commitClear(full);
+      spawnPiece(state.nextPiece);
+      state.nextPiece = randomPiece();
+      if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
+        state.gameOver = true;
+      }
+      startGravity();
+      render();
+    });
+  } else {
+    spawnPiece(state.nextPiece);
+    state.nextPiece = randomPiece();
+    if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
+      state.gameOver = true;
+    }
+    render();
   }
-  render();
 }
 
 /** Toggle pause. */
