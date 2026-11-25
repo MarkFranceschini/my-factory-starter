@@ -8,5 +8,5 @@
 - [x] Implement row-clearing logic and score/level tracking
 - [x] Add row-clear flash animation
 - [x] Add background music and sound effects using a terminal-compatible audio package
-- [ ] Add game-over detection and restart prompt
+- [x] Add game-over detection and restart prompt
 - [ ] Polish: next-piece preview, level speed increase, and final layout tuning
