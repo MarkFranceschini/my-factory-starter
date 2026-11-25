@@ -6,7 +6,7 @@
 - [x] Implement piece spawning, gravity, and the game loop tick
 - [x] Add left/right/rotate/hard-drop keyboard controls
 - [x] Implement row-clearing logic and score/level tracking
-- [ ] Add row-clear flash animation
+- [x] Add row-clear flash animation
 - [ ] Add background music and sound effects using a terminal-compatible audio package
 - [ ] Add game-over detection and restart prompt
 - [ ] Polish: next-piece preview, level speed increase, and final layout tuning
