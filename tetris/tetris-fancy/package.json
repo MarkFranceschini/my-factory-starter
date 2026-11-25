@@ -1,0 +1,12 @@
+{
+  "name": "tetris-fancy",
+  "version": "1.0.0",
+  "description": "Fancy terminal Tetris",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "blessed": "^0.1.81"
+  }
+}
