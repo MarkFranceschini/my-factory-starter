@@ -323,11 +323,87 @@ function render() {
 }
 
 // ── Input ──────────────────────────────────────────────────────────────────────
+
+/** Move the active piece left or right by dc. */
+function moveHoriz(dc) {
+  if (state.paused || state.gameOver) return;
+  const newCol = state.pieceCol + dc;
+  if (isValid(state.piece, state.rotation, state.pieceRow, newCol)) {
+    state.pieceCol = newCol;
+    render();
+  }
+}
+
+/** Rotate the active piece (clockwise). */
+function rotate() {
+  if (state.paused || state.gameOver) return;
+  const newRot = (state.rotation + 1) % 4;
+  // Try the rotation, then try wall-kick offsets
+  const kicks = [0, -1, 1, -2, 2];
+  for (const kick of kicks) {
+    if (isValid(state.piece, newRot, state.pieceRow, state.pieceCol + kick)) {
+      state.rotation = newRot;
+      state.pieceCol += kick;
+      render();
+      return;
+    }
+  }
+}
+
+/** Soft-drop: move down one row (scores 1 point). */
+function softDrop() {
+  if (state.paused || state.gameOver) return;
+  const nextRow = state.pieceRow + 1;
+  if (isValid(state.piece, state.rotation, nextRow, state.pieceCol)) {
+    state.pieceRow = nextRow;
+    state.score += 1;
+    render();
+  }
+}
+
+/** Hard-drop: drop piece to the lowest valid row (scores 2 per row). */
+function hardDrop() {
+  if (state.paused || state.gameOver) return;
+  let dropped = 0;
+  while (isValid(state.piece, state.rotation, state.pieceRow + 1, state.pieceCol)) {
+    state.pieceRow++;
+    dropped++;
+  }
+  state.score += dropped * 2;
+  // Lock immediately
+  lockPiece();
+  spawnPiece(state.nextPiece);
+  state.nextPiece = randomPiece();
+  if (!isValid(state.piece, state.rotation, state.pieceRow, state.pieceCol)) {
+    state.gameOver = true;
+  }
+  render();
+}
+
+/** Toggle pause. */
+function togglePause() {
+  state.paused = !state.paused;
+  if (state.paused) {
+    clearInterval(gravityTimer);
+    gravityTimer = null;
+  } else {
+    startGravity();
+  }
+  render();
+}
+
 screen.key(['q', 'Q', 'C-c'], () => {
   if (gravityTimer) clearInterval(gravityTimer);
   screen.destroy();
   process.exit(0);
 });
+
+screen.key(['left'],  () => moveHoriz(-1));
+screen.key(['right'], () => moveHoriz(1));
+screen.key(['up'],    () => rotate());
+screen.key(['down'],  () => softDrop());
+screen.key(['space'], () => hardDrop());
+screen.key(['p', 'P'], () => togglePause());
 
 // ── Boot ───────────────────────────────────────────────────────────────────────
 // Spawn the first piece and prepare next
