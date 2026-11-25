@@ -437,9 +437,33 @@ function cellColor(id) {
 }
 
 /**
- * Render the info panel: score, level, lines, next-piece placeholder, controls.
+ * Build a 4×4 grid showing the next piece.
+ */
+function renderNextPiece() {
+  const grid = Array.from({ length: 4 }, () => Array(4).fill(0));
+  const piece = PIECES[state.nextPiece];
+  for (const [dr, dc] of piece.rotations[0]) {
+    if (dr < 4 && dc < 4) grid[dr][dc] = piece.color;
+  }
+  return grid.map(row => {
+    let line = ' ';
+    for (let c = 0; c < 4; c++) {
+      const cell = row[c];
+      if (cell === 0) {
+        line += '{gray-fg}··{/gray-fg}';
+      } else {
+        line += `{${cellColor(cell)}-bg}  {/${cellColor(cell)}-bg}`;
+      }
+    }
+    return line;
+  });
+}
+
+/**
+ * Render the info panel: score, level, lines, next-piece preview.
  */
 function renderInfo() {
+  const nextGrid = renderNextPiece();
   const lines = [
     '',
     ' {bold}{cyan-fg}SCORE{/cyan-fg}{/bold}',
@@ -453,14 +477,12 @@ function renderInfo() {
     '',
     ' {bold}{cyan-fg}NEXT{/cyan-fg}{/bold}',
     '',
-    '    ····',
-    '    ····',
-    '    ····',
-    '',
+    ...nextGrid,
     '',
     ' {gray-fg}←→  move{/gray-fg}',
     ' {gray-fg}↑   rotate{/gray-fg}',
     ' {gray-fg}↓   soft drop{/gray-fg}',
+    ' {gray-fg}Spc hard drop{/gray-fg}',
   ];
   infoBox.setContent(lines.join('\n'));
 }
