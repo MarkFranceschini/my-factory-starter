@@ -283,6 +283,28 @@ function startGravity() {
   gravityTimer = setInterval(tick, gravityInterval());
 }
 
+/** Reset all game state and restart. */
+function restartGame() {
+  if (gravityTimer) clearInterval(gravityTimer);
+  if (state.flashTimer) clearInterval(state.flashTimer);
+  state.board    = Array.from({ length: BOARD_ROWS }, () => Array(BOARD_COLS).fill(0));
+  state.score    = 0;
+  state.level    = 1;
+  state.lines    = 0;
+  state.paused   = false;
+  state.gameOver = false;
+  state.flashRows  = [];
+  state.flashFrame = 0;
+  state.flashTimer = null;
+  gravityTimer = null;
+  state.nextPiece = randomPiece();
+  spawnPiece(randomPiece());
+  startGravity();
+  audio.startMusic();
+  if (gameOverBox) gameOverBox.hide();
+  render();
+}
+
 // ── Blessed screen ─────────────────────────────────────────────────────────────
 const screen = blessed.screen({
   smartCSR:    true,
@@ -314,6 +336,33 @@ const infoBox = blessed.box({
   style:  { border: { fg: 'cyan' } },
   tags:   true,
 });
+
+// ── Game-over overlay ────────────────────────────────────────────────────────
+let gameOverBox = null;
+
+function createGameOverBox() {
+  if (gameOverBox) { gameOverBox.destroy(); gameOverBox = null; }
+  gameOverBox = blessed.box({
+    parent:  screen,
+    top:     'center',
+    left:    'center',
+    width:   22,
+    height:  7,
+    border:  { type: 'line' },
+    style:   { border: { fg: 'red' }, bg: 'black' },
+    tags:    true,
+    content: [
+      '',
+      '{center}{bold}{red-fg}  GAME OVER  {/red-fg}{/bold}{/center}',
+      '',
+      `{center}{yellow-fg}Score: ${state.score}{/yellow-fg}{/center}`,
+      '',
+      '{center}{white-fg}Press {bold}R{/bold} to restart{/white-fg}{/center}',
+      '',
+    ].join('\n'),
+  });
+  screen.render();
+}
 
 // ── Controls bar (rows 23-24) ──────────────────────────────────────────────────
 const controlsBox = blessed.box({
@@ -371,8 +420,10 @@ function renderBoard() {
   }
   let content = lines.join('\n');
   if (state.gameOver) {
-    content += '\n\n{center}{bold}{red-fg}GAME OVER{/red-fg}{/bold}{/center}';
-    content += '\n{center}{white-fg}Press R to restart{/white-fg}{/center}';
+    // Show game-over overlay if not already showing
+    if (!gameOverBox || !gameOverBox.visible) {
+      createGameOverBox();
+    }
   }
   boardBox.setContent(content);
 }
@@ -545,6 +596,7 @@ screen.key(['up'],    () => rotate());
 screen.key(['down'],  () => softDrop());
 screen.key(['space'], () => hardDrop());
 screen.key(['p', 'P'], () => togglePause());
+screen.key(['r', 'R'], () => { if (state.gameOver) restartGame(); });
 
 // ── Boot ───────────────────────────────────────────────────────────────────────
 // Spawn the first piece and prepare next
