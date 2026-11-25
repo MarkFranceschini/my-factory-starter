@@ -1,6 +1,6 @@
 # Plan: Fancy Terminal Tetris
 
-- [ ] Set up the project with package.json and an entry point that starts without errors
+- [x] Set up the project with package.json and an entry point that starts without errors
 - [ ] Draw the game board with borders, score panel, and controls within 24 terminal rows
 - [ ] Render the seven tetrominoes in distinct colors on the board
 - [ ] Implement piece spawning, gravity, and the game loop tick
