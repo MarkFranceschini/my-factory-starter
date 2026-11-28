@@ -37,7 +37,3 @@ func TestFeatures(t *testing.T) {
 		t.Fatal("the suite did not pass")
 	}
 }
-
-// InitializeScenario registers the step definitions. They are the homework.
-func InitializeScenario(sc *godog.ScenarioContext) {
-}
