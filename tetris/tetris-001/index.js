@@ -2,13 +2,19 @@
 // Rendering, line clears, scoring, and game-over display come in later tasks.
 
 const { createGame, tick, move, rotate, softDrop, hardDrop } = require("./game");
+const render = require("./render");
 
 const game = createGame();
+
+function paint() {
+  process.stdout.write(render.draw(game));
+}
 
 function quit(code = 0) {
   if (process.stdin.isTTY && process.stdin.setRawMode) {
     process.stdin.setRawMode(false);
   }
+  process.stdout.write(render.showCursor() + "\n");
   process.stdin.pause();
   process.exit(code);
 }
@@ -35,6 +41,7 @@ function handleKey(key) {
   } else if (s === " ") {
     hardDrop(game);
   }
+  paint();
 }
 
 function startInput() {
@@ -51,6 +58,7 @@ function startInput() {
 function startGravity() {
   const interval = setInterval(() => {
     tick(game);
+    paint();
     if (game.gameOver) {
       clearInterval(interval);
       quit(0);
@@ -58,5 +66,7 @@ function startGravity() {
   }, 500);
 }
 
+process.stdout.write(render.clearScreen() + render.hideCursor());
+paint();
 startInput();
 startGravity();
