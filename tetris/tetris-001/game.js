@@ -99,7 +99,40 @@ function createGame() {
     piece: spawnPiece(),
     next: randomType(),
     gameOver: false,
+    score: 0,
+    lines: 0,
+    level: 1,
   };
+}
+
+// Remove any full rows from the board and return how many were cleared.
+function clearLines(board) {
+  let cleared = 0;
+  for (let y = ROWS - 1; y >= 0; y--) {
+    if (board[y].every((c) => c)) {
+      board.splice(y, 1);
+      board.unshift(new Array(COLS).fill(null));
+      cleared++;
+      y++; // re-check this index after unshift
+    }
+  }
+  return cleared;
+}
+
+const LINE_SCORES = [0, 100, 300, 500, 800];
+
+// Apply scoring for `cleared` lines at current level and update level.
+function applyClear(game, cleared) {
+  if (cleared <= 0) return;
+  game.score += LINE_SCORES[cleared] * game.level;
+  game.lines += cleared;
+  game.level = 1 + Math.floor(game.lines / 10);
+}
+
+// Gravity interval in milliseconds for the current level.
+function tickInterval(game) {
+  const ms = 1000 - (game.level - 1) * 85;
+  return Math.max(80, ms);
 }
 
 // Gravity tick: move current piece down one row. If it can't move,
@@ -114,6 +147,8 @@ function tick(game) {
   }
   // Lock and spawn next.
   lockPiece(game.board, game.piece);
+  const cleared = clearLines(game.board);
+  applyClear(game, cleared);
   const newPiece = spawnPiece(game.next);
   game.next = randomType();
   if (collides(game.board, newPiece)) {
@@ -156,7 +191,9 @@ function rotate(game, dir = 1) {
 // Soft drop: move down one row. If blocked, tick will handle locking.
 // Returns true if the piece moved down.
 function softDrop(game) {
-  return move(game, 0, 1);
+  const moved = move(game, 0, 1);
+  if (moved) game.score += 1;
+  return moved;
 }
 
 // Hard drop: drop piece as far as it can go, then lock and spawn next.
@@ -164,6 +201,7 @@ function hardDrop(game) {
   if (game.gameOver) return { locked: false, gameOver: true, distance: 0 };
   let distance = 0;
   while (move(game, 0, 1)) distance++;
+  game.score += distance * 2;
   // Force a lock via tick (which will try to move down once more, fail, lock).
   const result = tick(game);
   return { ...result, distance };
@@ -180,6 +218,9 @@ module.exports = {
   collides,
   lockPiece,
   createGame,
+  clearLines,
+  applyClear,
+  tickInterval,
   tick,
   move,
   rotate,
