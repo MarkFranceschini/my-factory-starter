@@ -87,7 +87,25 @@ function draw(game) {
     `Lines: ${String(game.lines).padEnd(4)} ` +
     `Next: ${preview[0]}`;
   lines.push(status);
-  lines.push("Controls: \u2190/\u2192 move  \u2191 rotate  \u2193 soft drop  space hard drop  q quit");
+  if (game.gameOver) {
+    lines.push("*** GAME OVER *** Final score: " + game.score + "  Press q to quit");
+  } else {
+    lines.push("Controls: \u2190/\u2192 move  \u2191 rotate  \u2193 soft drop  space hard drop  q quit");
+  }
+
+  // Overlay centered GAME OVER banner on the board rows.
+  if (game.gameOver) {
+    const midY = Math.floor(ROWS / 2);
+    const banner = " GAME OVER ";
+    const inner = COLS * 2;
+    const pad = Math.max(0, Math.floor((inner - banner.length) / 2));
+    const bar = "=".repeat(inner);
+    const msg =
+      " ".repeat(pad) + banner + " ".repeat(Math.max(0, inner - pad - banner.length));
+    lines[1 + midY - 1] = "|" + bar + "|";
+    lines[1 + midY] = "|" + msg + "|";
+    lines[1 + midY + 1] = "|" + bar + "|";
+  }
 
   // Move cursor home and overwrite. Each line gets a clear-to-end-of-line.
   let out = cursorHome();

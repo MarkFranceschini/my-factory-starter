@@ -61,7 +61,7 @@ function startGravity() {
     paint();
     if (game.gameOver) {
       clearInterval(interval);
-      quit(0);
+      // Leave the game-over banner on screen; wait for 'q' to quit.
     }
   }, 500);
 }

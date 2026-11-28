@@ -5,5 +5,5 @@
 - [x] implement keyboard controls: move left/right, soft drop, rotate, hard drop, quit
 - [x] implement line clearing, scoring, and level/speed progression
 - [x] implement terminal rendering within 24 rows: board, score, controls, borders
-- [ ] implement game-over detection and message, still within 24 rows
+- [x] implement game-over detection and message, still within 24 rows
 - [ ] smoke-test `npm start` and tidy up
