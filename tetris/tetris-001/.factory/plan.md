@@ -6,4 +6,4 @@
 - [x] implement line clearing, scoring, and level/speed progression
 - [x] implement terminal rendering within 24 rows: board, score, controls, borders
 - [x] implement game-over detection and message, still within 24 rows
-- [ ] smoke-test `npm start` and tidy up
+- [x] smoke-test `npm start` and tidy up
