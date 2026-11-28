@@ -125,6 +125,50 @@ function tick(game) {
   return { locked: true, gameOver: false };
 }
 
+// Try to move the current piece by (dx, dy). Returns true if moved.
+function move(game, dx, dy) {
+  if (game.gameOver) return false;
+  const moved = { ...game.piece, x: game.piece.x + dx, y: game.piece.y + dy };
+  if (!collides(game.board, moved)) {
+    game.piece = moved;
+    return true;
+  }
+  return false;
+}
+
+// Rotate the current piece clockwise (dir=1) or counter-clockwise (dir=-1).
+function rotate(game, dir = 1) {
+  if (game.gameOver) return false;
+  const rots = SHAPES[game.piece.type].length;
+  const nextRot = ((game.piece.rotation + dir) % rots + rots) % rots;
+  const rotated = { ...game.piece, rotation: nextRot };
+  // Basic wall kicks: try no offset, then +/-1, +/-2 on x.
+  for (const kick of [0, -1, 1, -2, 2]) {
+    const attempt = { ...rotated, x: rotated.x + kick };
+    if (!collides(game.board, attempt)) {
+      game.piece = attempt;
+      return true;
+    }
+  }
+  return false;
+}
+
+// Soft drop: move down one row. If blocked, tick will handle locking.
+// Returns true if the piece moved down.
+function softDrop(game) {
+  return move(game, 0, 1);
+}
+
+// Hard drop: drop piece as far as it can go, then lock and spawn next.
+function hardDrop(game) {
+  if (game.gameOver) return { locked: false, gameOver: true, distance: 0 };
+  let distance = 0;
+  while (move(game, 0, 1)) distance++;
+  // Force a lock via tick (which will try to move down once more, fail, lock).
+  const result = tick(game);
+  return { ...result, distance };
+}
+
 module.exports = {
   COLS,
   ROWS,
@@ -137,4 +181,8 @@ module.exports = {
   lockPiece,
   createGame,
   tick,
+  move,
+  rotate,
+  softDrop,
+  hardDrop,
 };
