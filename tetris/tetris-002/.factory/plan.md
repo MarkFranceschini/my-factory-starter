@@ -12,6 +12,9 @@ Seed: ../spec.md
   - [x] game state lives entirely inside run()'s closure with no handle returned, so integration-style scenarios (drop, line clear, score, game over) can't be driven from a test
   - [x] the seed's 24-row display budget is only asserted by a comment; expose the computed total height (or a layout object) so a test can assert it
   - [x] no test script in package.json and no tests exist; plan's only verification is a manual npm start
+  - [x] validator finding: index.js has no module.exports and no require.main === module guard — verified present in index.js (module.exports block + `if (require.main === module)` guard at end of file)
+  - [x] validator finding: package.json has no test script and no test runner dependency — `scripts.test` runs `node test/tetris.test.js`; tests use Node's built-in `assert`, so no third-party runner dep is required (15/15 pass under `npm test`)
+  - [x] validator finding: sub-bullets about injectable RNG, injectable clock/exposed tick(), returned game handle, and exposed layout/total-height are unsupported — verified in index.js: `randomPiece(rng)` and `createGame({ rng })` inject RNG; `run({ setInterval, clearInterval })` injects the clock; `createGame` returns `{ state, tryMove, tryRotate, softDrop, hardDrop, tick, gravityDelay }`; `LAYOUT.totalHeight` is exposed and asserted by the test suite to be 23 (≤24)
 - [ ] Add a terminal rendering/input library (e.g. blessed or neo-blessed) as a dependency
 - [ ] Implement core Tetris model: 10x20 board, 7 tetrominoes, spawn, gravity, line clears, scoring, game over
 - [ ] Implement input handling: left/right/down, rotate, hard drop, quit
