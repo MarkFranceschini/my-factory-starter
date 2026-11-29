@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,11 +24,12 @@ type world struct {
 	repo    string // a test Git repository; the target lives inside it
 	target  string // the target, as given on the command line
 	seed    string // the seed file
-	agent   string // the test double standing in for the agent
 
 	noSeed    bool   // leave --seed out of the next run
 	noTarget  bool   // leave --target out of the next run
-	noHarness bool   // leave --harness out of the next run
+	noHarness bool   // leave the machines' harnesses out of the next run
+	lens      string // --lens for the next run, if chosen
+	attempts  string // --attempts for the next run, if chosen
 	output    string // what the last run printed, stdout and stderr together
 	exit      int    // and how it ended
 	start     string // the repository's HEAD before the last run
@@ -58,7 +60,9 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^a copy of the factory$`, w.aCopyOfTheFactory)
 	sc.Step(`^a new target$`, w.aNewTarget)
 	sc.Step(`^a seed describing a game of Tetris$`, w.aSeedDescribingTetris)
-	sc.Step(`^the agent plans the tasks alpha and beta, and does one task a pass$`, w.theAgentPlansAlphaAndBeta)
+	sc.Step(`^the planner plans the tasks alpha and beta$`, w.thePlannerPlansAlphaAndBeta)
+	sc.Step(`^the doer does the next task in the plan$`, w.theDoerDoesTheNextTask)
+	sc.Step(`^the validator is always satisfied$`, w.theValidatorIsAlwaysSatisfied)
 	sc.Step(`^the factory has staged and unstaged changes$`, w.theFactoryHasStagedAndUnstagedChanges)
 
 	// Given
@@ -72,11 +76,16 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^a plan with three tasks, none of them done$`, w.aPlanWithThreeTasksNoneDone)
 	sc.Step(`^a plan whose first task is done$`, w.aPlanWhoseFirstTaskIsDone)
 	sc.Step(`^a plan in which every task is done$`, w.aPlanInWhichEveryTaskIsDone)
-	sc.Step(`^the agent cannot be run$`, w.theAgentCannotBeRun)
-	sc.Step(`^the agent writes a file called (\S+)$`, w.theAgentWritesAFileCalled)
-	sc.Step(`^the agent says "([^"]*)" before its result$`, w.theAgentSaysBeforeItsResult)
-	sc.Step(`^the agent answers in prose, with no result$`, w.theAgentAnswersInProse)
-	sc.Step(`^the agent keeps its plan in prose$`, w.theAgentKeepsItsPlanInProse)
+	sc.Step(`^the doer cannot be run$`, w.theDoerCannotBeRun)
+	sc.Step(`^the doer writes a file called (\S+)$`, w.theDoerWritesAFileCalled)
+	sc.Step(`^the validator says "([^"]*)" before its result$`, w.theValidatorSaysBeforeItsResult)
+	sc.Step(`^the validator answers in prose, with no result$`, w.theValidatorAnswersInProse)
+	sc.Step(`^the validator is never satisfied$`, w.theValidatorIsNeverSatisfied)
+	sc.Step(`^the validator is not satisfied the first time$`, w.theValidatorIsNotSatisfiedTheFirstTime)
+	sc.Step(`^the validator's lens is (\S+)$`, w.theValidatorsLensIs)
+	sc.Step(`^the factory allows at most three attempts per pass$`, w.theFactoryAllowsAtMostThreeAttempts)
+	sc.Step(`^the planner keeps its plan in prose$`, w.thePlanIsKeptInProse)
+	sc.Step(`^the doer keeps its plan in prose$`, w.thePlanIsKeptInProse)
 
 	// When
 	sc.Step(`^the factory runs one pass$`, w.theFactoryRunsOnePass)
@@ -87,18 +96,25 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	// Then: what the factory reported
 	sc.Step(`^it reports that there is no seed$`, w.itReportsThatThereIsNoSeed)
 	sc.Step(`^it reports that a target is required$`, w.itReportsThatATargetIsRequired)
-	sc.Step(`^it reports that it could not run the agent$`, w.itReportsThatItCouldNotRunTheAgent)
-	sc.Step(`^it reports that it could not read the agent's result$`, w.itReportsThatItCouldNotReadTheAgentsResult)
+	sc.Step(`^it reports that it could not run the (planner|doer|validator)$`, w.itReportsThatItCouldNotRunTheMachine)
+	sc.Step(`^it reports that it could not read the (planner|doer|validator)'s result$`, w.itReportsThatItCouldNotReadTheMachinesResult)
+	sc.Step(`^it reports that the pass hit its limit$`, w.itReportsThatThePassHitItsLimit)
 	sc.Step(`^the factory has stopped$`, w.theFactoryHasStopped)
 
-	// Then: the agent
+	// Then: the machines
 	sc.Step(`^pi has been called$`, w.piHasBeenCalled)
 	sc.Step(`^pi has not been called$`, w.piHasNotBeenCalled)
-	sc.Step(`^the chosen agent has been called$`, w.theChosenAgentHasBeenCalled)
+	sc.Step(`^the doer's chosen harness has been called$`, w.theDoersChosenHarnessHasBeenCalled)
 	sc.Step(`^no agent has been called$`, w.noAgentHasBeenCalled)
-	sc.Step(`^the agent has been called once$`, w.theAgentHasBeenCalledOnce)
-	sc.Step(`^the agent was pointed at the plan and at the seed$`, w.theAgentWasPointedAtThePlanAndAtTheSeed)
-	sc.Step(`^the agent was asked for a result with the field "([^"]*)"$`, w.theAgentWasAskedForAResultWithTheField)
+	sc.Step(`^the doer has not been called$`, w.theDoerHasNotBeenCalled)
+	sc.Step(`^the doer has been called (once|twice|three times)$`, w.theDoerHasBeenCalled)
+	sc.Step(`^the doer was pointed at the plan and at the seed$`, w.theDoerWasPointedAtThePlanAndAtTheSeed)
+	sc.Step(`^the planner was asked for a result with the field "([^"]*)"$`, w.thePlannerWasAskedForAResultWithTheField)
+	sc.Step(`^the validator was asked for a result with the fields "([^"]*)" and "([^"]*)"$`, w.theValidatorWasAskedForAResultWithTheFields)
+	sc.Step(`^the validator was given "([^"]*)"$`, w.theValidatorWasGiven)
+	sc.Step(`^the validator was given the work for the second task$`, w.theValidatorWasGivenTheWorkForTheSecondTask)
+	sc.Step(`^it was not given the work for the first task$`, w.itWasNotGivenTheWorkForTheFirstTask)
+	sc.Step(`^the doer was given the validator's findings$`, w.theDoerWasGivenTheValidatorsFindings)
 
 	// Then: the plan
 	sc.Step(`^there is a plan$`, w.thereIsAPlan)
@@ -162,65 +178,119 @@ func (w *world) aSeedDescribingTetris() error {
 	return os.WriteFile(w.seed, []byte("Build a game of Tetris that runs in the terminal.\n"), 0o644)
 }
 
-// The double is called the way pi is, `agent -p <prompt>`, in the target.
-// It writes each prompt to its own file under calls/, keeps the plan in
-// .factory/plan.md, does one task a pass, and ends its answer with a
-// result. Files next to it change what it does, as the examples ask:
+// The double plays whichever machine its file is named after: planner,
+// doer or validator. It is called the way pi is, `<machine> -p` with the
+// prompt on standard input, in the target, and writes each prompt to its
+// own file under calls/<machine>/. Then:
 //
-//	writes      the name of the file to write instead of one named after the task
-//	says        text to say before the result
-//	prose       answer in prose, with no result
-//	prose-plan  keep the plan in prose, not as a checklist
+//   - the planner writes the plan "- [ ] alpha" and "- [ ] beta" if there
+//     is none, marks done every task whose work is committed, and answers
+//     whether the plan is complete;
+//   - the doer writes the work for the first task not done, to a file
+//     named after the task, and answers which task it did;
+//   - the validator answers whether it is satisfied, and why not.
+//
+// Files next to it change what it does, as the examples ask:
+//
+//	prose-plan  the planner keeps the plan in prose, and the doer reads it so
+//	writes      the name of the file the doer writes instead
+//	says        text the validator says before its result
+//	prose       the validator answers in prose, with no result
+//	never       the validator is never satisfied
+//	once        the validator is not satisfied the first time
 const double = `#!/usr/bin/env bash
 set -eo pipefail
 here="$(dirname "$0")"
-mkdir -p "$here/calls"
-printf '%s\n' "$*" > "$here/calls/$(ls "$here/calls" | wc -l | tr -d ' ')"
+role="$(basename "$0")"
+mkdir -p "$here/calls/$role"
+n=$(ls "$here/calls/$role" | wc -l | tr -d ' ')
+cat > "$here/calls/$role/$n"
+n=$((n + 1))
 plan=.factory/plan.md
-[ -f "$here/says" ] && cat "$here/says"
-if [ -f "$here/prose-plan" ]; then
-  if [ ! -f "$plan" ]; then
-    mkdir -p .factory
-    echo "First alpha, then beta. No checklist here." > "$plan"
-    result='{"complete": false}'
-  elif [ ! -f alpha ]; then
-    echo "work for alpha" > alpha; echo "Did alpha." >> "$plan"
-    result='{"complete": false, "task": "alpha"}'
-  elif [ ! -f beta ]; then
-    echo "work for beta" > beta; echo "Did beta." >> "$plan"
-    result='{"complete": false, "task": "beta"}'
+case "$role" in
+planner)
+  if [ -f "$here/prose-plan" ]; then
+    if [ ! -f "$plan" ]; then
+      mkdir -p .factory
+      echo "First alpha, then beta. No checklist here." > "$plan"
+    else
+      for task in alpha beta; do
+        if git cat-file -e "HEAD:./$task" 2>/dev/null && ! grep -q "Did $task." "$plan"; then
+          echo "Did $task." >> "$plan"
+        fi
+      done
+    fi
+    if grep -q "Did alpha." "$plan" && grep -q "Did beta." "$plan"; then complete=true; else complete=false; fi
   else
-    result='{"complete": true}'
+    if [ ! -f "$plan" ]; then
+      mkdir -p .factory
+      printf -- '- [ ] alpha\n- [ ] beta\n' > "$plan"
+    else
+      for task in $(grep '^- \[ \] ' "$plan" | cut -c7- || true); do
+        if git cat-file -e "HEAD:./$task" 2>/dev/null; then
+          sed -i.bak "s/^- \[ \] $task$/- [x] $task/" "$plan" && rm "$plan.bak"
+        fi
+      done
+    fi
+    if grep -q '^- \[ \] ' "$plan"; then complete=false; else complete=true; fi
   fi
-elif [ ! -f "$plan" ]; then
-  mkdir -p .factory
-  printf -- '- [ ] alpha\n- [ ] beta\n' > "$plan"
-  result='{"complete": false}'
-elif task=$(grep -m1 '^- \[ \] ' "$plan" | cut -c7-); then
+  echo "{\"complete\": $complete}"
+  ;;
+doer)
+  if [ -f "$here/prose-plan" ]; then
+    if [ ! -f alpha ]; then task=alpha; else task=beta; fi
+  else
+    task=$(grep -m1 '^- \[ \] ' "$plan" | cut -c7-)
+  fi
   file="$task"
-  [ -f "$here/writes" ] && file="$(cat "$here/writes")"
+  if [ -f "$here/writes" ]; then file="$(cat "$here/writes")"; fi
   echo "work for $task" > "$file"
-  sed -i.bak "s/^- \[ \] $task$/- [x] $task/" "$plan" && rm "$plan.bak"
-  result="{\"complete\": false, \"task\": \"$task\"}"
-else
-  result='{"complete": true}'
-fi
-if [ -f "$here/prose" ]; then echo "I did the task. Nothing more to say."; else echo "$result"; fi
+  echo "{\"task\": \"$task\"}"
+  ;;
+validator)
+  if [ -f "$here/says" ]; then cat "$here/says"; fi
+  satisfied=true
+  findings='[]'
+  if [ -f "$here/never" ] || { [ -f "$here/once" ] && [ "$n" -eq 1 ]; }; then
+    satisfied=false
+    findings='["needs a test"]'
+  fi
+  if [ -f "$here/prose" ]; then
+    echo "Looks fine to me, nothing to add."
+  else
+    echo "{\"satisfied\": $satisfied, \"findings\": $findings}"
+  fi
+  ;;
+esac
 `
 
-func (w *world) theAgentPlansAlphaAndBeta() error {
-	w.agent = filepath.Join(w.dir, "agent")
-	if err := os.WriteFile(w.agent, []byte(double), 0o755); err != nil {
-		return err
-	}
-	// The same double stands in for pi, first on the PATH, so no example
-	// can reach the real one.
-	bin := filepath.Join(w.dir, "bin")
-	if err := os.Mkdir(bin, 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(bin, "pi"), []byte(double), 0o755)
+// A fake pi, first on the PATH, logs its call and answers something
+// harmless, so no example can reach the real one.
+const fakePi = `#!/usr/bin/env bash
+here="$(dirname "$0")"
+mkdir -p "$here/calls/pi"
+cat > "$here/calls/pi/$(ls "$here/calls/pi" | wc -l | tr -d ' ')"
+echo '{"complete": true, "satisfied": true, "findings": []}'
+`
+
+func (w *world) machine(role string) string {
+	return filepath.Join(w.dir, role)
 }
+
+func (w *world) installDouble(role string) error {
+	bin := filepath.Join(w.dir, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(bin, "pi"), []byte(fakePi), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(w.machine(role), []byte(double), 0o755)
+}
+
+func (w *world) thePlannerPlansAlphaAndBeta() error   { return w.installDouble("planner") }
+func (w *world) theDoerDoesTheNextTask() error        { return w.installDouble("doer") }
+func (w *world) theValidatorIsAlwaysSatisfied() error { return w.installDouble("validator") }
 
 func (w *world) theFactoryHasStagedAndUnstagedChanges() error {
 	tracked := filepath.Join(w.repo, "tracked.txt")
@@ -297,28 +367,46 @@ func (w *world) givenPlan(text string) error {
 	return run(w.repo, "git", "commit", "-q", "-m", "Plan", "--", w.plan())
 }
 
-func (w *world) theAgentCannotBeRun() error {
-	return os.Chmod(w.agent, 0o644)
+func (w *world) theDoerCannotBeRun() error {
+	return os.Chmod(w.machine("doer"), 0o644)
 }
 
-func (w *world) theAgentWritesAFileCalled(name string) error {
-	return w.tellAgent("writes", name)
+func (w *world) theDoerWritesAFileCalled(name string) error {
+	return w.tell("writes", name)
 }
 
-func (w *world) theAgentSaysBeforeItsResult(text string) error {
-	return w.tellAgent("says", text+"\n")
+func (w *world) theValidatorSaysBeforeItsResult(text string) error {
+	return w.tell("says", text+"\n")
 }
 
-func (w *world) theAgentAnswersInProse() error {
-	return w.tellAgent("prose", "")
+func (w *world) theValidatorAnswersInProse() error {
+	return w.tell("prose", "")
 }
 
-func (w *world) theAgentKeepsItsPlanInProse() error {
-	return w.tellAgent("prose-plan", "")
+func (w *world) theValidatorIsNeverSatisfied() error {
+	return w.tell("never", "")
 }
 
-// tellAgent sets one of the double's switches: a file next to it.
-func (w *world) tellAgent(name, value string) error {
+func (w *world) theValidatorIsNotSatisfiedTheFirstTime() error {
+	return w.tell("once", "")
+}
+
+func (w *world) thePlanIsKeptInProse() error {
+	return w.tell("prose-plan", "")
+}
+
+func (w *world) theValidatorsLensIs(lens string) error {
+	w.lens = lens
+	return nil
+}
+
+func (w *world) theFactoryAllowsAtMostThreeAttempts() error {
+	w.attempts = "3"
+	return nil
+}
+
+// tell sets one of the doubles' switches: a file next to them.
+func (w *world) tell(name, value string) error {
 	return os.WriteFile(filepath.Join(w.dir, name), []byte(value), 0o644)
 }
 
@@ -364,7 +452,15 @@ func (w *world) runFactory(extra ...string) error {
 		args = append(args, "--target", w.target)
 	}
 	if !w.noHarness {
-		args = append(args, "--harness", w.agent)
+		for _, role := range []string{"planner", "doer", "validator"} {
+			args = append(args, "--"+role, w.machine(role))
+		}
+	}
+	if w.lens != "" {
+		args = append(args, "--lens", w.lens)
+	}
+	if w.attempts != "" {
+		args = append(args, "--attempts", w.attempts)
 	}
 	args = append(args, extra...)
 	cmd := exec.Command(w.factory, args...)
@@ -390,12 +486,16 @@ func (w *world) itReportsThatATargetIsRequired() error {
 	return w.reported("target is required")
 }
 
-func (w *world) itReportsThatItCouldNotRunTheAgent() error {
-	return w.reported("could not run the agent")
+func (w *world) itReportsThatItCouldNotRunTheMachine(role string) error {
+	return w.reported("could not run the " + role)
 }
 
-func (w *world) itReportsThatItCouldNotReadTheAgentsResult() error {
-	return w.reported("could not read the agent's result")
+func (w *world) itReportsThatItCouldNotReadTheMachinesResult(role string) error {
+	return w.reported("could not read the " + role + "'s result")
+}
+
+func (w *world) itReportsThatThePassHitItsLimit() error {
+	return w.reported("hit its limit")
 }
 
 func (w *world) reported(what string) error {
@@ -411,65 +511,80 @@ func (w *world) theFactoryHasStopped() error {
 	return nil
 }
 
-// ---- Then: the agent ----
+// ---- Then: the machines ----
 
-// Each call to a double leaves a file under calls/ next to it.
-func calls(double string) int {
-	entries, _ := os.ReadDir(filepath.Join(filepath.Dir(double), "calls"))
+// callsDir is where a double keeps the prompts it was given, one file each.
+func (w *world) callsDir(role string) string {
+	if role == "pi" {
+		return filepath.Join(w.dir, "bin", "calls", "pi")
+	}
+	return filepath.Join(w.dir, "calls", role)
+}
+
+func (w *world) calls(role string) int {
+	entries, _ := os.ReadDir(w.callsDir(role))
 	return len(entries)
 }
 
-// lastCall returns the prompt the double was given most recently.
-func lastCall(double string) (string, error) {
-	n := calls(double)
+// lastCall returns the prompt a machine was given most recently.
+func (w *world) lastCall(role string) (string, error) {
+	n := w.calls(role)
 	if n == 0 {
-		return "", fmt.Errorf("the agent was not called")
+		return "", fmt.Errorf("the %s was not called; the factory said:\n%s", role, w.output)
 	}
-	text, err := os.ReadFile(filepath.Join(filepath.Dir(double), "calls", strconv.Itoa(n-1)))
+	text, err := os.ReadFile(filepath.Join(w.callsDir(role), strconv.Itoa(n-1)))
 	return string(text), err
 }
 
-func (w *world) pi() string {
-	return filepath.Join(w.dir, "bin", "pi")
-}
-
 func (w *world) piHasBeenCalled() error {
-	if calls(w.pi()) == 0 {
+	if w.calls("pi") == 0 {
 		return fmt.Errorf("pi was not called; the factory said:\n%s", w.output)
 	}
 	return nil
 }
 
 func (w *world) piHasNotBeenCalled() error {
-	if n := calls(w.pi()); n > 0 {
+	if n := w.calls("pi"); n > 0 {
 		return fmt.Errorf("pi was called %d times", n)
 	}
 	return nil
 }
 
-func (w *world) theChosenAgentHasBeenCalled() error {
-	if calls(w.agent) == 0 {
-		return fmt.Errorf("the chosen agent was not called; the factory said:\n%s", w.output)
+func (w *world) theDoersChosenHarnessHasBeenCalled() error {
+	if w.calls("doer") == 0 {
+		return fmt.Errorf("the doer was not called; the factory said:\n%s", w.output)
 	}
 	return nil
 }
 
 func (w *world) noAgentHasBeenCalled() error {
-	if n := calls(w.agent) + calls(w.pi()); n > 0 {
-		return fmt.Errorf("the agent was called %d times", n)
+	n := w.calls("pi")
+	for _, role := range []string{"planner", "doer", "validator"} {
+		n += w.calls(role)
+	}
+	if n > 0 {
+		return fmt.Errorf("a machine was called %d times", n)
 	}
 	return nil
 }
 
-func (w *world) theAgentHasBeenCalledOnce() error {
-	if n := calls(w.agent); n != 1 {
-		return fmt.Errorf("the agent was called %d times; the factory said:\n%s", n, w.output)
+func (w *world) theDoerHasNotBeenCalled() error {
+	if n := w.calls("doer"); n > 0 {
+		return fmt.Errorf("the doer was called %d times", n)
 	}
 	return nil
 }
 
-func (w *world) theAgentWasPointedAtThePlanAndAtTheSeed() error {
-	prompt, err := lastCall(w.agent)
+func (w *world) theDoerHasBeenCalled(times string) error {
+	want := map[string]int{"once": 1, "twice": 2, "three times": 3}[times]
+	if n := w.calls("doer"); n != want {
+		return fmt.Errorf("the doer was called %d times; the factory said:\n%s", n, w.output)
+	}
+	return nil
+}
+
+func (w *world) theDoerWasPointedAtThePlanAndAtTheSeed() error {
+	prompt, err := w.lastCall("doer")
 	if err != nil {
 		return err
 	}
@@ -481,13 +596,83 @@ func (w *world) theAgentWasPointedAtThePlanAndAtTheSeed() error {
 	return nil
 }
 
-func (w *world) theAgentWasAskedForAResultWithTheField(field string) error {
-	prompt, err := lastCall(w.agent)
+func (w *world) wasAskedForTheFields(role string, fields ...string) error {
+	prompt, err := w.lastCall(role)
 	if err != nil {
 		return err
 	}
-	if !strings.Contains(prompt, `"`+field+`"`) {
-		return fmt.Errorf("the prompt does not ask for %q:\n%s", field, prompt)
+	for _, field := range fields {
+		if !strings.Contains(prompt, `"`+field+`"`) {
+			return fmt.Errorf("the %s's prompt does not ask for %q:\n%s", role, field, prompt)
+		}
+	}
+	return nil
+}
+
+func (w *world) thePlannerWasAskedForAResultWithTheField(field string) error {
+	return w.wasAskedForTheFields("planner", field)
+}
+
+func (w *world) theValidatorWasAskedForAResultWithTheFields(first, second string) error {
+	return w.wasAskedForTheFields("validator", first, second)
+}
+
+func (w *world) theValidatorWasGiven(text string) error {
+	prompt, err := w.lastCall("validator")
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(prompt, text) {
+		return fmt.Errorf("the validator's prompt does not mention %q:\n%s", text, prompt)
+	}
+	return nil
+}
+
+// The factory names the changed files to the validator, one per line. The
+// double writes a task's work to a file named after the task.
+func (w *world) validatorWasGivenTheWorkFor(i int) (bool, error) {
+	prompt, err := w.lastCall("validator")
+	if err != nil {
+		return false, err
+	}
+	tasks, err := w.tasks()
+	if err != nil {
+		return false, err
+	}
+	return regexp.MustCompile(`(?m)^- ` + regexp.QuoteMeta(tasks[i].name) + `$`).MatchString(prompt), nil
+}
+
+func (w *world) theValidatorWasGivenTheWorkForTheSecondTask() error {
+	given, err := w.validatorWasGivenTheWorkFor(1)
+	if err != nil {
+		return err
+	}
+	if !given {
+		prompt, _ := w.lastCall("validator")
+		return fmt.Errorf("the validator was not given the second task's work:\n%s", prompt)
+	}
+	return nil
+}
+
+func (w *world) itWasNotGivenTheWorkForTheFirstTask() error {
+	given, err := w.validatorWasGivenTheWorkFor(0)
+	if err != nil {
+		return err
+	}
+	if given {
+		prompt, _ := w.lastCall("validator")
+		return fmt.Errorf("the validator was given the first task's work:\n%s", prompt)
+	}
+	return nil
+}
+
+func (w *world) theDoerWasGivenTheValidatorsFindings() error {
+	prompt, err := w.lastCall("doer")
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(prompt, "needs a test") {
+		return fmt.Errorf("the doer's prompt does not carry the findings:\n%s", prompt)
 	}
 	return nil
 }
@@ -584,7 +769,7 @@ func (w *world) done(expected map[int]bool) error {
 			return fmt.Errorf("the plan has only %d tasks: %v", len(tasks), tasks)
 		}
 		if tasks[i].done != want {
-			return fmt.Errorf("task %d is done=%v in %v", i+1, tasks[i].done, tasks)
+			return fmt.Errorf("task %d is done=%v in %v; the factory said:\n%s", i+1, tasks[i].done, tasks, w.output)
 		}
 	}
 	return nil
@@ -612,7 +797,7 @@ func (w *world) thePlanShowsEveryTaskAs(done bool) error {
 	}
 	for _, t := range tasks {
 		if t.done != done {
-			return fmt.Errorf("the plan has %v", tasks)
+			return fmt.Errorf("the plan has %v; the factory said:\n%s", tasks, w.output)
 		}
 	}
 	return nil
@@ -687,7 +872,7 @@ func (w *world) thereAreNoNewCommits() error {
 		return err
 	}
 	if len(commits) > 0 {
-		return fmt.Errorf("there are %d new commits", len(commits))
+		return fmt.Errorf("there are %d new commits; the factory said:\n%s", len(commits), w.output)
 	}
 	return nil
 }

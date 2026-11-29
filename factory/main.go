@@ -1,8 +1,10 @@
-// The factory: a loop around one coding agent. Each pass, the agent writes
-// the plan from the seed if there is none, or does the plan's next task and
-// marks it done. The factory commits the target's work and stops when the
-// agent's result says the plan is complete. The seed and the plan are files;
-// the factory never reads the plan.
+// The factory: a loop around three machines. A planner keeps the plan, a
+// doer does one task a pass, and a validator checks the doer's work through
+// a chosen lens. Findings go back to the doer, which tries again, and a pass
+// gives up after a set number of attempts. The factory commits the work,
+// then the planner marks the task done and says whether the plan is
+// complete. The seed and the plan are files; the factory never reads the
+// plan.
 package main
 
 import (
@@ -17,17 +19,44 @@ import (
 	"strings"
 )
 
-// result is what the agent answers with: the last line of its answer that
-// is JSON.
+// result is what a machine answers with: the last line of its answer that
+// is JSON. The planner fills in "complete", the doer "task", and the
+// validator "satisfied" and "findings".
 type result struct {
-	Complete bool   `json:"complete"`
-	Task     string `json:"task"`
+	Complete  bool     `json:"complete"`
+	Task      string   `json:"task"`
+	Satisfied bool     `json:"satisfied"`
+	Findings  []string `json:"findings"`
+}
+
+// machine is one of the three, and the harness that runs it.
+type machine struct {
+	name    string
+	harness string
+}
+
+// job is everything a pass needs to know.
+type job struct {
+	planner, doer, validator machine
+	target, seed, plan       string
+	lenses                   []string // the validator looks once through each
+	attempts                 int
+}
+
+// findings is what a validator found, looking through one lens.
+type findings struct {
+	lens  string
+	items []string
 }
 
 func main() {
 	seed := flag.String("seed", "", "the seed file that says what to build")
 	target := flag.String("target", "", "the folder to build in")
-	harness := flag.String("harness", "pi", "the coding agent to run")
+	planner := flag.String("planner", "pi", "the harness that runs the planner")
+	doer := flag.String("doer", "pi", "the harness that runs the doer")
+	validator := flag.String("validator", "pi", "the harness that runs the validator")
+	lens := flag.String("lens", "testability", "what the validator looks for; several, separated by commas, are checked in turn")
+	attempts := flag.Int("attempts", 3, "how many attempts a pass gets before it gives up")
 	all := flag.Bool("all", false, "keep going until the plan is complete")
 	flag.Parse()
 
@@ -42,17 +71,23 @@ func main() {
 	if err := prepare(targetPath); err != nil {
 		die(err.Error())
 	}
-	plan := filepath.Join(targetPath, ".factory", "plan.md")
+	j := job{
+		planner:   machine{"planner", *planner},
+		doer:      machine{"doer", *doer},
+		validator: machine{"validator", *validator},
+		target:    targetPath,
+		seed:      seedPath,
+		plan:      filepath.Join(targetPath, ".factory", "plan.md"),
+		lenses:    strings.Split(*lens, ","),
+		attempts:  *attempts,
+	}
 
 	for {
-		r, err := pass(*harness, targetPath, seedPath, plan)
+		complete, err := pass(j)
 		if err != nil {
 			die(err.Error())
 		}
-		if err := commit(targetPath, r); err != nil {
-			die(err.Error())
-		}
-		if r.Complete || !*all {
+		if complete || !*all {
 			break
 		}
 	}
@@ -73,44 +108,167 @@ func prepare(target string) error {
 	return nil
 }
 
-// pass runs the agent once, in the target, and reads its result.
-func pass(harness, target, seed, plan string) (result, error) {
-	prompt := fmt.Sprintf(`The seed, which says what to build, is %s
+// pass asks the planner for the plan, has the doer do one task until the
+// validator is satisfied, commits the work, and has the planner record it.
+// It says whether the planner found the plan complete.
+func pass(j job) (bool, error) {
+	_, err := os.Stat(j.plan)
+	hadPlan := err == nil
+
+	r, err := run(j.planner, j.target, plannerPrompt(j, ""))
+	if err != nil {
+		return false, err
+	}
+	if !hadPlan {
+		return r.Complete, commit(j.target, "Write the plan")
+	}
+	if r.Complete {
+		return true, nil
+	}
+
+	task, err := attempt(j)
+	if err != nil {
+		return false, err
+	}
+	if task == "" {
+		task = "Do the next task"
+	}
+	if err := commit(j.target, task); err != nil {
+		return false, err
+	}
+
+	r, err = run(j.planner, j.target, plannerPrompt(j, task))
+	if err != nil {
+		return false, err
+	}
+	return r.Complete, commit(j.target, "Update the plan")
+}
+
+// attempt has the doer work and the validator decide, once through each
+// lens, until every lens is satisfied or the attempts run out. It returns
+// the task the doer did.
+func attempt(j job) (string, error) {
+	var found []findings
+	for i := 0; i < j.attempts; i++ {
+		d, err := run(j.doer, j.target, doerPrompt(j, found))
+		if err != nil {
+			return "", err
+		}
+		if _, err := git(j.target, "add", "-A", "--", "."); err != nil {
+			return "", err
+		}
+		changed, err := git(j.target, "diff", "--cached", "--name-only", "--relative", "--", ".")
+		if err != nil {
+			return "", err
+		}
+		found = nil
+		for _, lens := range j.lenses {
+			v, err := run(j.validator, j.target, validatorPrompt(j, lens, changed))
+			if err != nil {
+				return "", err
+			}
+			if !v.Satisfied {
+				found = append(found, findings{lens, v.Findings})
+			}
+		}
+		if len(found) == 0 {
+			return d.Task, nil
+		}
+	}
+	return "", fmt.Errorf("the pass hit its limit of %d attempts; the work is left in the target", j.attempts)
+}
+
+func plannerPrompt(j job, committed string) string {
+	var record string
+	if committed != "" {
+		record = fmt.Sprintf(`The doer has done the task %q and its work is committed. Mark that task done in the plan, and any subtasks under it, by changing "[ ]" to "[x]". Change nothing else.`, committed)
+	}
+	return fmt.Sprintf(`You are the planner. You keep the plan.
+The seed, which says what to build, is %s
 The plan is %s
 
-If there is no plan yet, read the seed and write the plan: the work broken into a few small tasks, in order, as a checklist of "- [ ] task" lines. Don't build anything in this pass.
-Otherwise read the plan, do the first task that isn't done, in real code in the current folder, and mark it done in the plan by changing its "[ ]" to "[x]". Do only that one task. Don't commit: the factory commits your work.
+If there is no plan yet, read the seed and write the plan: the work broken into a few small tasks, in order, as a checklist of "- [ ] task" lines.
+%s
+Don't do any task yourself and don't commit.
 
-End your answer with your result: one line of JSON, alone on the last line, with the field "complete" true if every task in the plan is done and false otherwise, and "task" naming the task you did, if any. For example:
-{"complete": false, "task": "set up the project"}
-`, seed, plan)
+End your answer with your result: one line of JSON, alone on the last line, with the field "complete" true if every task in the plan is done and false otherwise. For example:
+{"complete": false}
+`, j.seed, j.plan, record)
+}
 
-	cmd := exec.Command(harness, "-p", prompt)
+func doerPrompt(j job, found []findings) string {
+	var retry string
+	for _, f := range found {
+		retry += fmt.Sprintf(`
+The validator looked at your last attempt through the lens of %s and was not satisfied. Its findings:
+- %s
+`, f.lens, strings.Join(f.items, "\n- "))
+	}
+	if retry != "" {
+		retry += `Record each finding as a subtask of the task in progress: an indented "  - [ ] finding" line under it. Then fix them all, and mark each subtask done.
+`
+	}
+	return fmt.Sprintf(`You are the doer. You do one task of the plan.
+The seed, which says what to build, is %s
+The plan is %s
+
+Read the plan and do the first task that isn't done, in real code in the current folder. Do only that one task. Work only in the current folder: don't change, stage, unstage or delete anything outside it, whatever you find there. Don't mark the task done: the planner does that once your work is committed. Don't commit: the factory commits your work.
+%s
+End your answer with your result: one line of JSON, alone on the last line, with the field "task" naming the task you did. For example:
+{"task": "set up the project"}
+`, j.seed, j.plan, retry)
+}
+
+func validatorPrompt(j job, lens, changed string) string {
+	files := "- " + strings.Join(strings.Fields(changed), "\n- ")
+	return fmt.Sprintf(`You are the validator. Look at the work the doer just did, through one lens only: %s.
+The seed, which says what to build, is %s
+The plan is %s
+
+The work is staged in the current folder. These files changed:
+%s
+See the changes with "git diff --cached -- ." in the current folder. Judge only this folder: anything elsewhere in the repository is not the doer's work and not yours to report. Change neither the plan nor the work, write no files and don't commit.
+
+End your answer with your result: one line of JSON, alone on the last line, with the field "satisfied" true if the work is good enough through that lens, and "findings", a list of short strings saying what must change, empty when satisfied. For example:
+{"satisfied": false, "findings": ["the board logic has no unit tests"]}
+`, lens, j.seed, j.plan, files)
+}
+
+// run runs a machine once, in the target, and reads its result. The
+// prompt goes in on standard input, the way pi, claude and codex all read
+// it in print mode, so its size is never a command-line problem.
+func run(m machine, target, prompt string) (result, error) {
+	cmd := exec.Command(m.harness, "-p")
 	cmd.Dir = target
+	cmd.Stdin = strings.NewReader(prompt)
 	var answer bytes.Buffer
 	cmd.Stdout = io.MultiWriter(os.Stdout, &answer)
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		return result{}, fmt.Errorf("could not run the agent: %w", err)
+		return result{}, fmt.Errorf("could not run the %s: %w", m.name, err)
 	}
-	return readResult(answer.String())
+	r, ok := readResult(answer.String())
+	if !ok {
+		return result{}, fmt.Errorf("could not read the %s's result", m.name)
+	}
+	return r, nil
 }
 
 // readResult finds the last line of the answer that is JSON.
-func readResult(answer string) (result, error) {
+func readResult(answer string) (result, bool) {
 	lines := strings.Split(strings.TrimSpace(answer), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		var r result
 		if json.Unmarshal([]byte(lines[i]), &r) == nil {
-			return r, nil
+			return r, true
 		}
 	}
-	return result{}, fmt.Errorf("could not read the agent's result")
+	return result{}, false
 }
 
 // commit records the target's work and plan, and nothing else in the
 // repository, in one commit. Nothing changed means no commit.
-func commit(target string, r result) error {
+func commit(target, message string) error {
 	status, err := git(target, "status", "--porcelain", "--", ".")
 	if err != nil {
 		return err
@@ -120,10 +278,6 @@ func commit(target string, r result) error {
 	}
 	if _, err := git(target, "add", "-A", "--", "."); err != nil {
 		return err
-	}
-	message := r.Task
-	if message == "" {
-		message = "Update the plan"
 	}
 	_, err = git(target, "commit", "-q", "-m", message, "--", ".")
 	return err
