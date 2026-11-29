@@ -1,0 +1,17 @@
+{
+  "name": "tetris-002",
+  "version": "1.0.0",
+  "description": "Terminal Tetris",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node test/tetris.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "blessed": "^0.1.81"
+  }
+}
