@@ -219,6 +219,19 @@ function createGame({ rng = Math.random } = {}) {
   };
 }
 
+// Attach keyboard input to a game. `screen.key(keys, handler)` is the blessed
+// contract; we accept any object with that shape so tests can drive it with a
+// fake. onQuit() is called when the user quits (q or Ctrl-C).
+function attachInput(screen, game, render, onQuit) {
+  const bind = (keys, fn) => screen.key(keys, () => { fn(); if (render) render(); });
+  screen.key(["q", "C-c"], () => { if (onQuit) onQuit(); });
+  bind(["left", "a"], () => game.tryMove(0, -1));
+  bind(["right", "d"], () => game.tryMove(0, 1));
+  bind(["down", "s"], () => game.softDrop());
+  bind(["up", "x", "w"], () => game.tryRotate());
+  bind(["space"], () => game.hardDrop());
+}
+
 function run({
   rng = Math.random,
   setInterval: setIntervalFn = setInterval,
@@ -326,15 +339,10 @@ function run({
     screen.render();
   }
 
-  screen.key(["q", "C-c"], () => {
+  attachInput(screen, game, render, () => {
     screen.destroy();
     process.exit(0);
   });
-  screen.key(["left", "a"], () => { game.tryMove(0, -1); render(); });
-  screen.key(["right", "d"], () => { game.tryMove(0, 1); render(); });
-  screen.key(["down", "s"], () => { game.softDrop(); render(); });
-  screen.key(["up", "x", "w"], () => { game.tryRotate(); render(); });
-  screen.key(["space"], () => { game.hardDrop(); render(); });
 
   let timer = setIntervalFn(function loop() {
     game.tick();
@@ -361,6 +369,7 @@ module.exports = {
   lockPiece,
   clearLines,
   createGame,
+  attachInput,
   run,
 };
 

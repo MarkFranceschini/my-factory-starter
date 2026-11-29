@@ -13,6 +13,7 @@ const {
   lockPiece,
   clearLines,
   createGame,
+  attachInput,
 } = require("..");
 
 let passed = 0;
@@ -192,6 +193,93 @@ test("gravityDelay shrinks with level", () => {
   const d5 = g.gravityDelay();
   assert.ok(d5 < d1);
   assert.ok(d5 >= 100);
+});
+
+// --- input handling tests ---
+
+// Minimal fake blessed screen: records key bindings and lets tests fire them.
+function fakeScreen() {
+  const bindings = []; // { keys, handler }
+  return {
+    bindings,
+    key(keys, handler) {
+      const arr = Array.isArray(keys) ? keys : [keys];
+      bindings.push({ keys: arr, handler });
+    },
+    press(key) {
+      let fired = 0;
+      for (const b of bindings) {
+        if (b.keys.includes(key)) {
+          b.handler();
+          fired++;
+        }
+      }
+      return fired;
+    },
+  };
+}
+
+test("attachInput wires left/right to tryMove(0,\u00b11)", () => {
+  const g = createGame({ rng: () => 0 });
+  const s = fakeScreen();
+  let rendered = 0;
+  attachInput(s, g, () => rendered++, () => {});
+  const c0 = g.state.current.col;
+  assert.strictEqual(s.press("left"), 1);
+  assert.strictEqual(g.state.current.col, c0 - 1);
+  assert.strictEqual(s.press("right"), 1);
+  assert.strictEqual(g.state.current.col, c0);
+  // 'a' and 'd' are alt bindings for left/right.
+  s.press("a");
+  assert.strictEqual(g.state.current.col, c0 - 1);
+  s.press("d");
+  assert.strictEqual(g.state.current.col, c0);
+  assert.ok(rendered >= 4);
+});
+
+test("attachInput wires down to softDrop (one row)", () => {
+  const g = createGame({ rng: () => 0 });
+  const s = fakeScreen();
+  attachInput(s, g, () => {}, () => {});
+  const r0 = g.state.current.row;
+  s.press("down");
+  assert.strictEqual(g.state.current.row, r0 + 1);
+  s.press("s");
+  assert.strictEqual(g.state.current.row, r0 + 2);
+});
+
+test("attachInput wires up/x/w to tryRotate", () => {
+  const g = createGame({ rng: () => 0 }); // I piece
+  const s = fakeScreen();
+  attachInput(s, g, () => {}, () => {});
+  assert.strictEqual(g.state.current.rotation, 0);
+  s.press("up");
+  assert.strictEqual(g.state.current.rotation, 1);
+  s.press("x");
+  assert.strictEqual(g.state.current.rotation, 2);
+  s.press("w");
+  assert.strictEqual(g.state.current.rotation, 3);
+});
+
+test("attachInput wires space to hardDrop", () => {
+  const g = createGame({ rng: () => 0 });
+  const s = fakeScreen();
+  attachInput(s, g, () => {}, () => {});
+  s.press("space");
+  // Hard drop locks the piece and spawns a fresh one at row 0.
+  const filled = g.state.board.flat().filter((c) => c).length;
+  assert.strictEqual(filled, 4);
+  assert.strictEqual(g.state.current.row, 0);
+});
+
+test("attachInput wires q and C-c to onQuit", () => {
+  const g = createGame({ rng: () => 0 });
+  const s = fakeScreen();
+  let quits = 0;
+  attachInput(s, g, () => {}, () => quits++);
+  s.press("q");
+  s.press("C-c");
+  assert.strictEqual(quits, 2);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
