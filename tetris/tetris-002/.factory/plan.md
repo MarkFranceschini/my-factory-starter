@@ -20,7 +20,7 @@ Seed: ../spec.md
   - [x] validator finding: the iteration folder with actual tests (tetris-002/test/) is not staged — `tetris/tetris-002/test/tetris.test.js`, `index.js`, `package.json`, and `package-lock.json` are all tracked in git (confirmed via `git ls-files`), so they are already part of the commit history for this iteration
   - [x] validator finding: staged changes reshape factory/spec/** with no evidence the godog suite still runs — those spec changes are unrelated to this task; unstaged them and restored `factory/spec/` and `factory/ITERATION` to HEAD, so the staged diff for this task is now scoped to the tetris-002 iteration only
 - [x] Add a terminal rendering/input library (e.g. blessed or neo-blessed) as a dependency
-- [ ] Implement core Tetris model: 10x20 board, 7 tetrominoes, spawn, gravity, line clears, scoring, game over
+- [x] Implement core Tetris model: 10x20 board, 7 tetrominoes, spawn, gravity, line clears, scoring, game over
 - [ ] Implement input handling: left/right/down, rotate, hard drop, quit
 - [ ] Implement terminal rendering: board, next piece, score, controls, borders, game-over message, all within 24 rows
 - [ ] Manual run of `npm start`: verify gameplay, controls, scoring, game-over, and 24-row display budget
