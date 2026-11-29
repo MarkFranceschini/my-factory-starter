@@ -2,7 +2,7 @@
 
 Seed: ../spec.md
 
-- [ ] Initialize npm project with `npm start` wired to run the game
+- [x] Initialize npm project with `npm start` wired to run the game
   - [x] index.js is a two-line stub; `npm start` prints 'not yet implemented' instead of running Tetris
   - [x] no Tetris model or rendering code exists to manually test against the spec's acceptance
   - [x] plan's manual-run verification step cannot pass against the current work
