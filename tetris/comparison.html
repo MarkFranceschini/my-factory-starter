@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tetris generations compared</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1d1b; --muted: #5f5e58; --line: #dedbd2;
+    --card: #ffffff; --accent: #2a6f5f; --accent-bg: #e4f1ec;
+    --warn: #8a5a00; --warn-bg: #fbf0d6; --neutral-bg: #efede8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161614; --fg: #ecebe6; --muted: #a5a39b; --line: #33332f;
+      --card: #1f1f1c; --accent: #7fc8b4; --accent-bg: #1c2d28;
+      --warn: #e5b45b; --warn-bg: #2d2619; --neutral-bg: #262622;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161614; --fg: #ecebe6; --muted: #a5a39b; --line: #33332f;
+    --card: #1f1f1c; --accent: #7fc8b4; --accent-bg: #1c2d28;
+    --warn: #e5b45b; --warn-bg: #2d2619; --neutral-bg: #262622;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.25rem; margin: 40px 0 12px; }
+  h3 { font-size: 1rem; margin: 20px 0 8px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--neutral-bg); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--neutral-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 0.9rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 12px 0; }
+  .tag { display: inline-block; font-size: 0.78rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-right: 6px; }
+  .tag.traced { background: var(--accent-bg); color: var(--accent); }
+  .tag.other { background: var(--neutral-bg); color: var(--muted); }
+  .tag.missed { background: var(--warn-bg); color: var(--warn); }
+  ul { padding-left: 22px; } li { margin: 4px 0; }
+  .finding { color: var(--muted); font-size: 0.92rem; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tetris generations compared</h1>
+  <p class="lead">Homework 2, "Checking the work". Same seed, same model, same harness. The only change between generations is whether a validator watched the doer, and through which lens.</p>
+
+  <div class="card">
+    <strong>Validator lens:</strong> testability.<br>
+    <strong>Question the course asks:</strong> what difference did validation make? None is a fine answer.<br>
+    <strong>Short answer:</strong> a visible one, and all of it traceable to the findings on the very first task. The validator asked for a test seam before any game code existed, and everything after was built to fit through it. It cost about five times the agent calls and money.
+  </div>
+
+  <h2>The generations</h2>
+  <table>
+    <tr><th></th><th>tetris-001</th><th>tetris-002</th><th>tetris-002-both</th></tr>
+    <tr><td>Factory</td><td>Homework 1, one agent, nothing checks the work</td><td>Homework 2, planner + doer + validator</td><td>Homework 2, two validator lenses</td></tr>
+    <tr><td>Lens</td><td>none</td><td>testability</td><td>testability, then security</td></tr>
+    <tr><td>Plan</td><td class="num">7 tasks</td><td class="num">6 tasks, 17 recorded subtasks</td><td class="num">4 tasks planned, not built yet</td></tr>
+    <tr><td>Agent calls</td><td class="num">8</td><td class="num">44 (18 planner, 13 doer, 13 validator)</td><td class="num">—</td></tr>
+    <tr><td>Model cost (from pi's session records)</td><td class="num">$0.98</td><td class="num">$4.57</td><td class="num">—</td></tr>
+    <tr><td>Output tokens</td><td class="num">19,123</td><td class="num">80,534</td><td class="num">—</td></tr>
+    <tr><td>Wall clock</td><td class="num">4 min 30 s</td><td class="num">about 25 min of work, plus 15 min hung on a smoke test</td><td class="num">—</td></tr>
+    <tr><td>Game code</td><td class="num">425 lines in 3 files</td><td class="num">394 lines in 1 file</td><td class="num">—</td></tr>
+    <tr><td>Tests</td><td class="num">none (<code>npm test</code> fails)</td><td class="num">27 passing, 332 lines</td><td class="num">—</td></tr>
+    <tr><td>Dependencies</td><td>blessed</td><td>blessed</td><td>—</td></tr>
+  </table>
+  <p class="finding">tetris-002-both is the bonus build with both lenses on every attempt. Its plan was written and committed, but the build was interrupted before any task was done. When it is built, add its column here, and say explicitly if its plan records no findings.</p>
+
+  <h2>Findings the validator recorded</h2>
+  <p>All of these sit in <code>tetris/tetris-002/.factory/plan.md</code> as subtasks of task one, "Initialize npm project". The doer wrote them down and ticked them off; the factory never read them. The validator was satisfied first time on every later task.</p>
+  <div class="card">
+    <h3>First attempt at task one: not satisfied</h3>
+    <ul class="finding">
+      <li>package.json has no test script</li>
+      <li>no test framework or runner is configured</li>
+      <li>no test file exists, not even a smoke test for the entry point</li>
+      <li>index.js runs on import and exports nothing, so it cannot be required from a test without side effects; wrap it behind a <code>require.main === module</code> guard and export a function</li>
+    </ul>
+    <h3>Second attempt: not satisfied, deeper</h3>
+    <ul class="finding">
+      <li>randomPiece() uses Math.random() with no injectable RNG, so spawn order can't be tested</li>
+      <li>gravity uses setInterval directly with no injectable clock or exposed tick()</li>
+      <li>game state lives inside run()'s closure with no handle returned, so drop, line clear, score and game over can't be driven from a test</li>
+      <li>the 24-row display budget is only asserted by a comment; expose the computed height so a test can assert it</li>
+    </ul>
+    <h3>Third attempt: satisfied</h3>
+    <p class="finding">The doer confirmed each point against the code and the validator agreed. Four of the recorded subtasks on this attempt were about files outside the target, which the validator should never have seen; see "What went wrong" below.</p>
+  </div>
+
+  <h2>Differences traced to those findings</h2>
+  <p>Each of these exists in tetris-002 and not in tetris-001, and each answers a recorded finding.</p>
+  <ul>
+    <li><span class="tag traced">traced</span><code>npm test</code> runs 27 tests with Node's built-in <code>assert</code>, no extra dependency. tetris-001's test script is npm's default "no test specified".</li>
+    <li><span class="tag traced">traced</span><code>index.js</code> exports its pieces and only starts the game under <code>require.main === module</code>. tetris-001's entry point starts the game on load.</li>
+    <li><span class="tag traced">traced</span>Random pieces come from an injectable RNG, so a test can fix the spawn order. tetris-001 calls <code>Math.random()</code> directly.</li>
+    <li><span class="tag traced">traced</span>Gravity takes an injectable clock and exposes <code>tick()</code>, so timing is tested without real time. tetris-001 uses <code>setInterval</code> inside the game loop.</li>
+    <li><span class="tag traced">traced</span><code>createGame()</code> returns a handle with <code>tryMove</code>, <code>tryRotate</code>, <code>softDrop</code>, <code>hardDrop</code>, <code>tick</code> and <code>state</code>, which the integration tests drive end to end. tetris-001 keeps all state in a closure.</li>
+    <li><span class="tag traced">traced</span><code>LAYOUT.totalHeight</code> is exported and a test asserts it fits in 24 rows. tetris-001 relies on a comment.</li>
+  </ul>
+
+  <h2>Other differences, not supported by any finding</h2>
+  <p>Two builds from the same seed differ anyway. These are differences in taste, not in validation.</p>
+  <ul>
+    <li><span class="tag other">other</span>tetris-001 split the code into <code>game.js</code>, <code>render.js</code> and <code>index.js</code>. tetris-002 kept one file plus a test file.</li>
+    <li><span class="tag other">other</span>The planner wrote 7 tasks for tetris-001 and 6 for tetris-002, grouping the work differently.</li>
+    <li><span class="tag other">other</span>Both have a next-piece preview, level speed-up, pause and hard drop. Neither validator finding asked for a gameplay feature.</li>
+    <li><span class="tag other">other</span>tetris-001 added a <code>.gitignore</code> in its last task; tetris-002 never did.</li>
+  </ul>
+
+  <h2>What the validator did not catch</h2>
+  <ul>
+    <li><span class="tag missed">missed</span>Both generations committed <code>node_modules</code>, 80-odd files of blessed, in their first task. A testability lens has no opinion on that. A security or hygiene lens would.</li>
+    <li><span class="tag missed">missed</span>The last task in both plans is a manual run of <code>npm start</code>, which an agent cannot do. In tetris-002 the doer launched the game with a timeout the game ignored and hung for 15 minutes until the process was killed by hand.</li>
+  </ul>
+
+  <h2>What went wrong, and the lesson</h2>
+  <p>On its second check the validator ran <code>git diff --cached</code> from inside the target. That shows the whole repository's staged changes, so it saw another target's half-built files and the factory's own staged spec, and reported them as findings. The doer, told to address findings, deleted the other target and reset the spec. The factory's commit is scoped to the target, so nothing wrong was committed, but the working tree was damaged and had to be restored.</p>
+  <p>The fix was two sentences of prompt: the validator diffs only the current folder and judges nothing outside it, and the doer may not change, stage or delete anything outside the folder. The deeper lesson is the one the course is heading for: a factory can only fence off what it commits, and agents reach wherever they can see.</p>
+
+  <h2>Play them</h2>
+  <pre>npm --prefix tetris/tetris-001 start
+npm --prefix tetris/tetris-002 start
+npm --prefix tetris/tetris-002 test</pre>
+  <p>For the Maven submission: a screenshot of each game, the lens name (testability), and the "traced" list above as the answer to what validation changed.</p>
+
+  <footer>Numbers come from the targets' git history and from pi's session records under <code>~/.pi/agent/sessions</code>. Built on 2026-11-29.</footer>
+</main>
+</body>
+</html>
