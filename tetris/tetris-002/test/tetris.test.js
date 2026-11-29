@@ -129,18 +129,47 @@ test("tick drops piece by one row", () => {
   assert.strictEqual(g.state.current.row, r0 + 1);
 });
 
-test("clearing a line credits score by LINE_SCORES[1]*level", () => {
+test("hardDrop that completes a row credits LINE_SCORES[1]*level via createGame", () => {
+  const g = createGame({ rng: () => 0 }); // all I pieces, horizontal (rotation 0) spans cols 3..6
+  // Prefill bottom row with gaps at cols 3..6 so an I spawned at col=3 completes it on landing.
+  const row = Array(COLS).fill("red");
+  for (let c = 3; c <= 6; c++) row[c] = null;
+  g.state.board[ROWS - 1] = row;
+  g.hardDrop();
+  assert.strictEqual(g.state.linesCleared, 1);
+  assert.strictEqual(g.state.score, LINE_SCORES[1] * 1);
+  assert.strictEqual(g.state.level, 1);
+  // The cleared row is gone; bottom row is now empty (board shifted down).
+  assert.ok(g.state.board[ROWS - 1].every((c) => c === null));
+});
+
+test("four-line clear (tetris) credits LINE_SCORES[4]*level", () => {
+  const g = createGame({ rng: () => 0 }); // horizontal I at col=3
+  // Prefill bottom 4 rows with gaps at cols 3..6; a vertical I would be ideal,
+  // but we hardDrop the horizontal I four times with the stack arranged so each
+  // drop completes exactly one of those rows. Instead, use the vertical I by
+  // rotating once (rotation 1 is a vertical column at col+2).
+  for (let r = ROWS - 4; r < ROWS; r++) {
+    const row = Array(COLS).fill("red");
+    row[5] = null; // the vertical I at col=3, rotation 1 occupies col 5
+    g.state.board[r] = row;
+  }
+  g.tryRotate(); // rotate I to vertical
+  g.hardDrop();
+  assert.strictEqual(g.state.linesCleared, 4);
+  assert.strictEqual(g.state.score, LINE_SCORES[4] * 1);
+});
+
+test("level advances after 10 cleared lines", () => {
   const g = createGame({ rng: () => 0 });
-  // Fill bottom row except cols where next locked piece will land, then
-  // simulate by directly filling a near-complete row and dropping an I.
-  // Simpler: fill entire bottom row manually, then call clearLines via tick path
-  // by forcing lockAndAdvance equivalent: use hardDrop after filling row with gaps.
-  // Easiest: fill bottom row completely then call tick — but tick requires a piece lock.
-  // Use clearLines directly to validate scoring path through createGame state:
-  g.state.board[ROWS - 1] = Array(COLS).fill("red");
-  // Manually invoke the same accounting the game does on clear:
-  const n = clearLines(g.state.board);
-  assert.strictEqual(n, 1);
+  g.state.linesCleared = 9;
+  // One more single clear via hardDrop should push linesCleared to 10 and level to 2.
+  const row = Array(COLS).fill("red");
+  for (let c = 3; c <= 6; c++) row[c] = null;
+  g.state.board[ROWS - 1] = row;
+  g.hardDrop();
+  assert.strictEqual(g.state.linesCleared, 10);
+  assert.strictEqual(g.state.level, 2);
 });
 
 test("game over when spawn collides with stack", () => {
