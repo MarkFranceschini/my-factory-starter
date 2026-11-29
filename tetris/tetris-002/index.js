@@ -219,6 +219,72 @@ function createGame({ rng = Math.random } = {}) {
   };
 }
 
+// Build the content strings for the board, side panel, and status bar from a
+// game state. Pure: takes a state object, returns { board, side, status }.
+// Blessed tag format is used for colored cells so run() can hand the strings
+// straight to blessed boxes; tests can assert on the strings directly.
+function renderGame(state) {
+  const { board, current, next, score, linesCleared, level, gameOver } = state;
+  const view = board.map((row) => row.slice());
+  if (!gameOver) {
+    for (const [r, c] of cellsOf(current)) {
+      if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+        view[r][c] = PIECES[current.kind].color;
+      }
+    }
+  }
+  const boardLines = [];
+  for (let r = 0; r < ROWS; r++) {
+    let line = "";
+    for (let c = 0; c < COLS; c++) {
+      const color = view[r][c];
+      if (color) line += `{${color}-bg}  {/}`;
+      else line += " .";
+    }
+    boardLines.push(line);
+  }
+
+  const grid = [
+    [null, null, null, null],
+    [null, null, null, null],
+    [null, null, null, null],
+    [null, null, null, null],
+  ];
+  const nextCells = PIECES[next.kind].rotations[0];
+  const nextColor = PIECES[next.kind].color;
+  for (const [r, c] of nextCells) {
+    if (grid[r] && grid[r][c] !== undefined) grid[r][c] = nextColor;
+  }
+  const previewRows = grid.map((row) =>
+    row.map((cell) => (cell ? `{${cell}-bg}  {/}` : "  ")).join(""),
+  );
+  const sideLines = [
+    "{bold}Next:{/bold}",
+    ...previewRows,
+    "",
+    `{bold}Score:{/bold} ${score}`,
+    `{bold}Lines:{/bold} ${linesCleared}`,
+    `{bold}Level:{/bold} ${level}`,
+    "",
+    "{bold}Controls:{/bold}",
+    " \u2190/\u2192  move",
+    " \u2193    soft drop",
+    " \u2191/x  rotate",
+    " space hard drop",
+    " q    quit",
+  ];
+
+  const status = gameOver
+    ? "{center}{red-fg}{bold}GAME OVER{/bold}{/red-fg}  press q to quit{/center}"
+    : "";
+
+  return {
+    board: boardLines.join("\n"),
+    side: sideLines.join("\n"),
+    status,
+  };
+}
+
 // Attach keyboard input to a game. `screen.key(keys, handler)` is the blessed
 // contract; we accept any object with that shape so tests can drive it with a
 // fake. onQuit() is called when the user quits (q or Ctrl-C).
@@ -275,67 +341,10 @@ function run({
   const game = createGame({ rng });
 
   function render() {
-    const { board, current, next, score, linesCleared, level, gameOver } =
-      game.state;
-    const view = board.map((row) => row.slice());
-    if (!gameOver) {
-      for (const [r, c] of cellsOf(current)) {
-        if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
-          view[r][c] = PIECES[current.kind].color;
-        }
-      }
-    }
-    const boardLines = [];
-    for (let r = 0; r < ROWS; r++) {
-      let line = "";
-      for (let c = 0; c < COLS; c++) {
-        const color = view[r][c];
-        if (color) line += `{${color}-bg}  {/}`;
-        else line += " .";
-      }
-      boardLines.push(line);
-    }
-    boardBox.setContent(boardLines.join("\n"));
-
-    const grid = [
-      [null, null, null, null],
-      [null, null, null, null],
-      [null, null, null, null],
-      [null, null, null, null],
-    ];
-    const nextCells = PIECES[next.kind].rotations[0];
-    const nextColor = PIECES[next.kind].color;
-    for (const [r, c] of nextCells) {
-      if (grid[r] && grid[r][c] !== undefined) grid[r][c] = nextColor;
-    }
-    const previewRows = grid.map((row) =>
-      row.map((cell) => (cell ? `{${cell}-bg}  {/}` : "  ")).join(""),
-    );
-    sideBox.setContent(
-      [
-        "{bold}Next:{/bold}",
-        ...previewRows,
-        "",
-        `{bold}Score:{/bold} ${score}`,
-        `{bold}Lines:{/bold} ${linesCleared}`,
-        `{bold}Level:{/bold} ${level}`,
-        "",
-        "{bold}Controls:{/bold}",
-        " \u2190/\u2192  move",
-        " \u2193    soft drop",
-        " \u2191/x  rotate",
-        " space hard drop",
-        " q    quit",
-      ].join("\n"),
-    );
-
-    if (gameOver) {
-      statusBar.setContent(
-        "{center}{red-fg}{bold}GAME OVER{/bold}{/red-fg}  press q to quit{/center}",
-      );
-    } else {
-      statusBar.setContent("");
-    }
+    const parts = renderGame(game.state);
+    boardBox.setContent(parts.board);
+    sideBox.setContent(parts.side);
+    statusBar.setContent(parts.status);
     screen.render();
   }
 
@@ -369,6 +378,7 @@ module.exports = {
   lockPiece,
   clearLines,
   createGame,
+  renderGame,
   attachInput,
   run,
 };

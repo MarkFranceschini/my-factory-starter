@@ -14,6 +14,7 @@ const {
   clearLines,
   createGame,
   attachInput,
+  renderGame,
 } = require("..");
 
 let passed = 0;
@@ -280,6 +281,51 @@ test("attachInput wires q and C-c to onQuit", () => {
   s.press("q");
   s.press("C-c");
   assert.strictEqual(quits, 2);
+});
+
+test("renderGame returns board/side/status strings", () => {
+  const g = createGame({ rng: () => 0 });
+  const parts = renderGame(g.state);
+  assert.strictEqual(typeof parts.board, "string");
+  assert.strictEqual(typeof parts.side, "string");
+  assert.strictEqual(typeof parts.status, "string");
+  // Board has one line per row.
+  assert.strictEqual(parts.board.split("\n").length, ROWS);
+});
+
+test("renderGame side panel shows Next, Score, Lines, Level, Controls", () => {
+  const g = createGame({ rng: () => 0 });
+  const parts = renderGame(g.state);
+  assert.ok(parts.side.includes("Next:"));
+  assert.ok(parts.side.includes("Score:"));
+  assert.ok(parts.side.includes("Lines:"));
+  assert.ok(parts.side.includes("Level:"));
+  assert.ok(parts.side.includes("Controls:"));
+  assert.ok(parts.side.includes("quit"));
+});
+
+test("renderGame status is empty while playing, GAME OVER when gameOver", () => {
+  const g = createGame({ rng: () => 0 });
+  assert.strictEqual(renderGame(g.state).status, "");
+  g.state.gameOver = true;
+  assert.ok(renderGame(g.state).status.includes("GAME OVER"));
+});
+
+test("renderGame draws the current piece on the board view", () => {
+  const g = createGame({ rng: () => 0 });
+  const color = PIECES[g.state.current.kind].color;
+  const parts = renderGame(g.state);
+  assert.ok(parts.board.includes(`{${color}-bg}`));
+});
+
+test("render output fits within the 24-row terminal budget", () => {
+  const g = createGame({ rng: () => 0 });
+  const parts = renderGame(g.state);
+  // Board rows + 2 border rows + 1 status row.
+  const displayRows = parts.board.split("\n").length + 2 + 1;
+  assert.ok(displayRows <= LAYOUT.maxTerminalRows, `display rows ${displayRows} > 24`);
+  // Side panel must also fit inside its box (ROWS+2 with border -> ROWS content rows).
+  assert.ok(parts.side.split("\n").length <= LAYOUT.sideBoxHeight - 2);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
