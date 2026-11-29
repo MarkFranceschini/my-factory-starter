@@ -22,5 +22,5 @@ Seed: ../spec.md
 - [x] Add a terminal rendering/input library (e.g. blessed or neo-blessed) as a dependency
 - [x] Implement core Tetris model: 10x20 board, 7 tetrominoes, spawn, gravity, line clears, scoring, game over
 - [x] Implement input handling: left/right/down, rotate, hard drop, quit
-- [ ] Implement terminal rendering: board, next piece, score, controls, borders, game-over message, all within 24 rows
+- [x] Implement terminal rendering: board, next piece, score, controls, borders, game-over message, all within 24 rows
 - [ ] Manual run of `npm start`: verify gameplay, controls, scoring, game-over, and 24-row display budget
