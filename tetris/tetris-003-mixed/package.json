@@ -1,0 +1,11 @@
+{
+  "name": "tetris",
+  "version": "1.0.0",
+  "description": "Terminal Tetris game",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "license": "MIT"
+}
