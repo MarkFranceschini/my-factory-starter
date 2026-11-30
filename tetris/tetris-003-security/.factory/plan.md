@@ -14,10 +14,10 @@ fitting within 24 terminal rows.
     - [x] Implement a 10-wide board grid with spawn, move, rotate, and collision checks
     - [x] Implement line-clear detection and scoring
     - [x] Add a unit test or script that exercises collisions, rotation, and line clears
-- [ ] Implement terminal rendering within 24 rows
-    - [ ] Render board, current piece, score, controls, and borders
-    - [ ] Confirm total rendered height is ≤ 24 rows (automated check or snapshot test)
-    - [ ] Render a game-over message inside the same 24-row budget
+- [x] Implement terminal rendering within 24 rows
+    - [x] Render board, current piece, score, controls, and borders
+    - [x] Confirm total rendered height is ≤ 24 rows (automated check or snapshot test)
+    - [x] Render a game-over message inside the same 24-row budget
 - [ ] Implement game loop and controls
     - [ ] Gravity tick that drops the active piece on an interval
     - [ ] Keyboard handling for left, right, rotate, soft drop, and quit
