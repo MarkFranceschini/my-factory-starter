@@ -50,6 +50,28 @@ function spawn(type) {
     return { type, blocks: PIECES[type], col, row: 0 };
 }
 
+// Return the piece's lowest row index on the board.
+function pieceBottom(piece) {
+    return piece.row + Math.max(...piece.blocks.map((b) => b[1]));
+}
+
+// Can the piece move down by one row without going past the floor?
+function canMoveDown(piece) {
+    return pieceBottom(piece) + 1 < BOARD_ROWS;
+}
+
+// Gravity tick: drop the active piece by one row if it can fall; otherwise
+// leave it in place. Locking/spawning happens in a later task.
+function tick(state) {
+    const s = state || {};
+    const piece = s.piece || null;
+    if (!piece) return { ...s, piece: null };
+    if (canMoveDown(piece)) {
+        return { ...s, piece: { ...piece, row: piece.row + 1 } };
+    }
+    return { ...s, piece };
+}
+
 function horizontalBorder() {
     return "+" + "-".repeat(BOARD_COLS * CELL_WIDTH) + "+";
 }
@@ -106,11 +128,36 @@ function render(arg) {
     return lines.join("\n");
 }
 
+// Default tick interval for the gravity loop, in milliseconds.
+const TICK_MS = 500;
+
+// Start a gravity loop that calls tick(state) every intervalMs milliseconds,
+// redrawing via the provided draw function. Returns a handle with stop().
+// Pure enough to unit-test with injected timers and a fake draw.
+function startGravity(initialState, draw, intervalMs, setIntervalFn, clearIntervalFn) {
+    const setI = setIntervalFn || setInterval;
+    const clearI = clearIntervalFn || clearInterval;
+    let state = initialState;
+    draw(state);
+    const id = setI(() => {
+        state = tick(state);
+        draw(state);
+    }, intervalMs || TICK_MS);
+    return {
+        stop() { clearI(id); },
+        getState() { return state; },
+    };
+}
+
 module.exports = {
     render,
     horizontalBorder,
     emptyRow,
     spawn,
+    tick,
+    canMoveDown,
+    pieceBottom,
+    startGravity,
     PIECES,
     PIECE_TYPES,
     BOARD_COLS,
@@ -118,9 +165,17 @@ module.exports = {
     CELL,
     BLOCK,
     CELL_WIDTH,
+    TICK_MS,
 };
 
 if (require.main === module) {
-    // Demo spawn: show a T piece at the top of the board.
-    process.stdout.write(render({ score: 0, piece: spawn("T") }) + "\n");
+    // Run the gravity loop: draw to stdout each tick, clearing the screen.
+    const state = { score: 0, piece: spawn("T") };
+    const draw = (s) => {
+        // Move cursor home + clear screen so the board redraws in place.
+        process.stdout.write("\x1b[H\x1b[2J" + render(s) + "\n");
+    };
+    const handle = startGravity(state, draw, TICK_MS);
+    // Exit cleanly on Ctrl-C.
+    process.on("SIGINT", () => { handle.stop(); process.exit(0); });
 }
