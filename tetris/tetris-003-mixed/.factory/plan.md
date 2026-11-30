@@ -1,8 +1,8 @@
 # Plan
 
-- [ ] Initialize npm project with `npm start` entry point
-  - [ ] Create `package.json` with a `start` script
-  - [ ] Add a placeholder entry script that `npm start` runs without error
+- [x] Initialize npm project with `npm start` entry point
+  - [x] Create `package.json` with a `start` script
+  - [x] Add a placeholder entry script that `npm start` runs without error
 - [ ] Implement the Tetris board and piece model
   - [ ] Represent the playfield grid and the seven tetromino shapes
   - [ ] Support piece spawn, move, rotate, and lock with collision checks
