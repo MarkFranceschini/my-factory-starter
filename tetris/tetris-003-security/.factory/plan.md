@@ -22,6 +22,6 @@ fitting within 24 terminal rows.
     - [x] Gravity tick that drops the active piece on an interval
     - [x] Keyboard handling for left, right, rotate, soft drop, and quit
     - [x] Lock piece on landing, clear lines, spawn next piece, detect game over
-- [ ] Verify `npm start` runs
-    - [ ] Smoke-test that `npm start` boots the game without crashing (headless or short-timeout run)
-    - [ ] Document controls briefly in a `README.md`
+- [x] Verify `npm start` runs
+    - [x] Smoke-test that `npm start` boots the game without crashing (headless or short-timeout run)
+    - [x] Document controls briefly in a `README.md`
