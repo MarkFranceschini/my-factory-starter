@@ -11,7 +11,7 @@
 - [x] Implement terminal rendering within 24 rows
   - [x] Render board, score, controls, borders, and game-over message
   - [x] Add a test or script that asserts rendered output is at most 24 rows
-- [ ] Implement input and game loop
-  - [ ] Read keyboard input for move, rotate, soft/hard drop, quit
-  - [ ] Tick pieces downward on a timer and detect game over
-  - [ ] Wire everything together so `npm start` launches the game
+- [x] Implement input and game loop
+  - [x] Read keyboard input for move, rotate, soft/hard drop, quit
+  - [x] Tick pieces downward on a timer and detect game over
+  - [x] Wire everything together so `npm start` launches the game
