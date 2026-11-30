@@ -5,7 +5,7 @@
   "description": "Terminal Tetris",
   "scripts": {
     "start": "node index.js",
-    "test": "node test/model.test.js && node test/render.test.js"
+    "test": "node test/model.test.js && node test/render.test.js && node test/smoke.test.js"
   },
   "dependencies": {
     "blessed": "^0.1.81"
