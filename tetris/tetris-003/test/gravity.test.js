@@ -27,12 +27,12 @@ assert.ok(typeof TICK_MS === "number" && TICK_MS > 0, "TICK_MS is positive");
 {
     const p = spawn("T");
     assert.ok(canMoveDown(p), "piece can fall at spawn");
-    // Simulate many ticks until it reaches the floor.
-    let state = { score: 0, piece: p };
-    for (let i = 0; i < 100; i++) state = tick(state);
-    assert.strictEqual(canMoveDown(state.piece), false, "cannot fall past floor");
+    // Drop the piece manually to the floor (without triggering lock).
+    let piece = p;
+    while (canMoveDown(piece)) piece = { ...piece, row: piece.row + 1 };
+    assert.strictEqual(canMoveDown(piece), false, "cannot fall past floor");
     assert.strictEqual(
-        pieceBottom(state.piece),
+        pieceBottom(piece),
         BOARD_ROWS - 1,
         "piece rests on bottom row"
     );
@@ -57,10 +57,11 @@ assert.ok(typeof TICK_MS === "number" && TICK_MS > 0, "TICK_MS is positive");
     assert.notStrictEqual(state1.piece, state0.piece, "new piece object");
 }
 
-// tick with no piece just returns a state with piece=null.
+// tick with no piece spawns a new one; score is preserved.
 {
-    const s = tick({ score: 5 });
-    assert.strictEqual(s.piece, null, "no piece tolerated");
+    const s = tick({ score: 5, nextType: () => "T" });
+    assert.ok(s.piece, "a piece is spawned when none exists");
+    assert.strictEqual(s.piece.type, "T", "spawned piece uses nextType");
     assert.strictEqual(s.score, 5, "score preserved");
 }
 

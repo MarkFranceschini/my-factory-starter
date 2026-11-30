@@ -55,21 +55,86 @@ function pieceBottom(piece) {
     return piece.row + Math.max(...piece.blocks.map((b) => b[1]));
 }
 
-// Can the piece move down by one row without going past the floor?
-function canMoveDown(piece) {
-    return pieceBottom(piece) + 1 < BOARD_ROWS;
+// Build an empty settled-blocks board: BOARD_ROWS x BOARD_COLS of null.
+function emptyBoard() {
+    const b = [];
+    for (let r = 0; r < BOARD_ROWS; r++) {
+        b.push(new Array(BOARD_COLS).fill(null));
+    }
+    return b;
 }
 
-// Gravity tick: drop the active piece by one row if it can fall; otherwise
-// leave it in place. Locking/spawning happens in a later task.
+// Would a cell at (col, row) collide with the walls, floor, or a settled
+// block on `board`? Cells above the top (row < 0) do not collide so pieces
+// can spawn partially off the top if needed.
+function isBlocked(col, row, board) {
+    if (col < 0 || col >= BOARD_COLS) return true;
+    if (row >= BOARD_ROWS) return true;
+    if (row < 0) return false;
+    if (!board) return false;
+    return board[row][col] != null;
+}
+
+// Does the piece fit on the board if shifted by (dcol, drow)?
+function pieceFits(piece, board, dcol, drow) {
+    const dc0 = dcol || 0;
+    const dr0 = drow || 0;
+    for (const [dc, dr] of piece.blocks) {
+        const c = piece.col + dc + dc0;
+        const r = piece.row + dr + dr0;
+        if (isBlocked(c, r, board)) return false;
+    }
+    return true;
+}
+
+// Can the piece move down by one row without hitting the floor or a
+// settled block? `board` is optional for back-compat; when absent, only
+// the floor is considered.
+function canMoveDown(piece, board) {
+    return pieceFits(piece, board, 0, 1);
+}
+
+// Return a new board with the piece's blocks stamped in using its type.
+function lockPiece(piece, board) {
+    const nb = board.map((row) => row.slice());
+    for (const [dc, dr] of piece.blocks) {
+        const c = piece.col + dc;
+        const r = piece.row + dr;
+        if (r >= 0 && r < BOARD_ROWS && c >= 0 && c < BOARD_COLS) {
+            nb[r][c] = piece.type;
+        }
+    }
+    return nb;
+}
+
+// Default piece picker: uniform random over the 7 tetromino types.
+function randomType() {
+    return PIECE_TYPES[Math.floor(Math.random() * PIECE_TYPES.length)];
+}
+
+// Gravity tick:
+//  - with no active piece, spawn one;
+//  - if the piece can fall, drop it one row;
+//  - otherwise, lock it into the board and spawn the next piece.
+// state may carry a `nextType` function for deterministic piece sequences.
 function tick(state) {
     const s = state || {};
+    const board = s.board || emptyBoard();
+    const nextType = s.nextType || randomType;
     const piece = s.piece || null;
-    if (!piece) return { ...s, piece: null };
-    if (canMoveDown(piece)) {
-        return { ...s, piece: { ...piece, row: piece.row + 1 } };
+    if (!piece) {
+        return { ...s, board, nextType, piece: spawn(nextType()) };
     }
-    return { ...s, piece };
+    if (canMoveDown(piece, board)) {
+        return {
+            ...s,
+            board,
+            nextType,
+            piece: { ...piece, row: piece.row + 1 },
+        };
+    }
+    const newBoard = lockPiece(piece, board);
+    return { ...s, board: newBoard, nextType, piece: spawn(nextType()) };
 }
 
 function horizontalBorder() {
@@ -80,11 +145,16 @@ function emptyRow() {
     return "|" + CELL.repeat(BOARD_COLS) + "|";
 }
 
-// Build a 2D grid of cell strings, with the active piece stamped in.
-function buildGrid(piece) {
+// Build a 2D grid of cell strings, with settled blocks from `board` and
+// the active piece stamped on top.
+function buildGrid(piece, board) {
     const grid = [];
     for (let r = 0; r < BOARD_ROWS; r++) {
-        grid.push(new Array(BOARD_COLS).fill(CELL));
+        const row = [];
+        for (let c = 0; c < BOARD_COLS; c++) {
+            row.push(board && board[r] && board[r][c] != null ? BLOCK : CELL);
+        }
+        grid.push(row);
     }
     if (piece) {
         for (const [dc, dr] of piece.blocks) {
@@ -108,7 +178,8 @@ function render(arg) {
     const state = typeof arg === "object" && arg !== null ? arg : { score: arg };
     const score = state.score || 0;
     const piece = state.piece || null;
-    const grid = buildGrid(piece);
+    const board = state.board || null;
+    const grid = buildGrid(piece, board);
 
     // Side panel lines, aligned with the 22 board rows (incl. borders).
     const side = new Array(BOARD_ROWS + 2).fill("");
@@ -157,6 +228,10 @@ module.exports = {
     tick,
     canMoveDown,
     pieceBottom,
+    pieceFits,
+    isBlocked,
+    emptyBoard,
+    lockPiece,
     startGravity,
     PIECES,
     PIECE_TYPES,
@@ -170,7 +245,7 @@ module.exports = {
 
 if (require.main === module) {
     // Run the gravity loop: draw to stdout each tick, clearing the screen.
-    const state = { score: 0, piece: spawn("T") };
+    const state = { score: 0, piece: spawn("T"), board: emptyBoard() };
     const draw = (s) => {
         // Move cursor home + clear screen so the board redraws in place.
         process.stdout.write("\x1b[H\x1b[2J" + render(s) + "\n");
