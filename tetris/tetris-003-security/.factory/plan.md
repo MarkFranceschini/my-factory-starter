@@ -18,10 +18,10 @@ fitting within 24 terminal rows.
     - [x] Render board, current piece, score, controls, and borders
     - [x] Confirm total rendered height is ≤ 24 rows (automated check or snapshot test)
     - [x] Render a game-over message inside the same 24-row budget
-- [ ] Implement game loop and controls
-    - [ ] Gravity tick that drops the active piece on an interval
-    - [ ] Keyboard handling for left, right, rotate, soft drop, and quit
-    - [ ] Lock piece on landing, clear lines, spawn next piece, detect game over
+- [x] Implement game loop and controls
+    - [x] Gravity tick that drops the active piece on an interval
+    - [x] Keyboard handling for left, right, rotate, soft drop, and quit
+    - [x] Lock piece on landing, clear lines, spawn next piece, detect game over
 - [ ] Verify `npm start` runs
     - [ ] Smoke-test that `npm start` boots the game without crashing (headless or short-timeout run)
     - [ ] Document controls briefly in a `README.md`
