@@ -107,6 +107,29 @@ function lockPiece(piece, board) {
     return nb;
 }
 
+// Scan the board for completely filled rows, remove them, and prepend
+// empty rows at the top. Returns { board, cleared } where cleared is the
+// number of rows removed.
+function clearLines(board) {
+    const kept = [];
+    let cleared = 0;
+    for (const row of board) {
+        const full = row.every((c) => c != null);
+        if (full) cleared++;
+        else kept.push(row.slice());
+    }
+    while (kept.length < BOARD_ROWS) {
+        kept.unshift(new Array(BOARD_COLS).fill(null));
+    }
+    return { board: kept, cleared };
+}
+
+// Classic Tetris score per simultaneous line clear (0..4).
+const LINE_SCORES = [0, 100, 300, 500, 800];
+function scoreForLines(n) {
+    return LINE_SCORES[n] || 0;
+}
+
 // Default piece picker: uniform random over the 7 tetromino types.
 function randomType() {
     return PIECE_TYPES[Math.floor(Math.random() * PIECE_TYPES.length)];
@@ -133,8 +156,10 @@ function tick(state) {
             piece: { ...piece, row: piece.row + 1 },
         };
     }
-    const newBoard = lockPiece(piece, board);
-    return { ...s, board: newBoard, nextType, piece: spawn(nextType()) };
+    const locked = lockPiece(piece, board);
+    const { board: newBoard, cleared } = clearLines(locked);
+    const score = (s.score || 0) + scoreForLines(cleared);
+    return { ...s, score, board: newBoard, nextType, piece: spawn(nextType()) };
 }
 
 function horizontalBorder() {
@@ -251,8 +276,10 @@ function handleKey(state, name) {
                 return { ...s, board, piece: { ...piece, row: piece.row + 1 } };
             }
             const nextType = s.nextType || randomType;
-            const newBoard = lockPiece(piece, board);
-            return { ...s, board: newBoard, nextType, piece: spawn(nextType()) };
+            const locked = lockPiece(piece, board);
+            const { board: newBoard, cleared } = clearLines(locked);
+            const score = (s.score || 0) + scoreForLines(cleared);
+            return { ...s, score, board: newBoard, nextType, piece: spawn(nextType()) };
         }
         case "quit":
             return { ...s, board, quit: true };
@@ -329,6 +356,9 @@ module.exports = {
     isBlocked,
     emptyBoard,
     lockPiece,
+    clearLines,
+    scoreForLines,
+    LINE_SCORES,
     startGravity,
     rotateBlocks,
     rotatePiece,
