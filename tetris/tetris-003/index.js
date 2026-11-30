@@ -140,13 +140,25 @@ function randomType() {
 //  - if the piece can fall, drop it one row;
 //  - otherwise, lock it into the board and spawn the next piece.
 // state may carry a `nextType` function for deterministic piece sequences.
+// Try to spawn the next piece on `board`. If it cannot fit (its cells
+// overlap settled blocks), return { gameOver: true, piece: null }.
+function trySpawnNext(board, nextType) {
+    const piece = spawn(nextType());
+    if (!pieceFits(piece, board, 0, 0)) {
+        return { piece: null, gameOver: true };
+    }
+    return { piece, gameOver: false };
+}
+
 function tick(state) {
     const s = state || {};
+    if (s.gameOver) return s;
     const board = s.board || emptyBoard();
     const nextType = s.nextType || randomType;
     const piece = s.piece || null;
     if (!piece) {
-        return { ...s, board, nextType, piece: spawn(nextType()) };
+        const { piece: np, gameOver } = trySpawnNext(board, nextType);
+        return { ...s, board, nextType, piece: np, gameOver };
     }
     if (canMoveDown(piece, board)) {
         return {
@@ -159,7 +171,8 @@ function tick(state) {
     const locked = lockPiece(piece, board);
     const { board: newBoard, cleared } = clearLines(locked);
     const score = (s.score || 0) + scoreForLines(cleared);
-    return { ...s, score, board: newBoard, nextType, piece: spawn(nextType()) };
+    const { piece: np, gameOver } = trySpawnNext(newBoard, nextType);
+    return { ...s, score, board: newBoard, nextType, piece: np, gameOver };
 }
 
 function horizontalBorder() {
@@ -214,6 +227,10 @@ function render(arg) {
     side[4] = "    \u2193    soft drop";
     side[5] = "    \u2191    rotate";
     side[6] = "    q    quit";
+    if (state.gameOver) {
+        side[8] = "  *** GAME OVER ***";
+        side[9] = "    press q to quit";
+    }
 
     const lines = [];
     lines.push(horizontalBorder() + side[0]);
@@ -261,6 +278,8 @@ function movePiece(piece, board, dcol, drow) {
 // next piece is spawned (same semantics as a gravity tick landing).
 function handleKey(state, name) {
     const s = state || {};
+    // When the game is over, only "quit" is honored.
+    if (s.gameOver && name !== "quit") return s;
     const board = s.board || emptyBoard();
     const piece = s.piece || null;
     switch (name) {
@@ -279,7 +298,8 @@ function handleKey(state, name) {
             const locked = lockPiece(piece, board);
             const { board: newBoard, cleared } = clearLines(locked);
             const score = (s.score || 0) + scoreForLines(cleared);
-            return { ...s, score, board: newBoard, nextType, piece: spawn(nextType()) };
+            const { piece: np, gameOver } = trySpawnNext(newBoard, nextType);
+            return { ...s, score, board: newBoard, nextType, piece: np, gameOver };
         }
         case "quit":
             return { ...s, board, quit: true };
@@ -346,6 +366,7 @@ function startGravity(initialState, draw, intervalMs, setIntervalFn, clearInterv
 
 module.exports = {
     render,
+    trySpawnNext,
     horizontalBorder,
     emptyRow,
     spawn,
@@ -383,7 +404,11 @@ if (require.main === module) {
         // Move cursor home + clear screen so the board redraws in place.
         process.stdout.write("\x1b[H\x1b[2J" + render(s) + "\n");
     };
-    const handle = startGravity(state, (s) => { state = s; draw(s); }, TICK_MS);
+    const handle = startGravity(state, (s) => {
+        state = s;
+        draw(s);
+        if (s.gameOver) handle && handle.stop && handle.stop();
+    }, TICK_MS);
     const input = startInput(process.stdin, (name) => {
         if (name === "quit") {
             input.stop();

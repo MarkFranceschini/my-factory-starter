@@ -5,6 +5,6 @@
   "type": "commonjs",
   "scripts": {
     "start": "node index.js",
-    "test": "node test/render.test.js && node test/pieces.test.js && node test/gravity.test.js && node test/lock.test.js && node test/input.test.js && node test/clear.test.js"
+    "test": "node test/render.test.js && node test/pieces.test.js && node test/gravity.test.js && node test/lock.test.js && node test/input.test.js && node test/clear.test.js && node test/gameover.test.js"
   }
 }
