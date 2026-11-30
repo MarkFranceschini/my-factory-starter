@@ -9,11 +9,11 @@ fitting within 24 terminal rows.
     - [x] Pick and install a terminal rendering/input package (e.g. blessed or neo-blessed)
     - [x] Add a `.gitignore` for `node_modules`
     - [x] Verify `npm install` completes without errors
-- [ ] Implement board and piece model
-    - [ ] Define the 7 tetromino shapes and their rotations
-    - [ ] Implement a 10-wide board grid with spawn, move, rotate, and collision checks
-    - [ ] Implement line-clear detection and scoring
-    - [ ] Add a unit test or script that exercises collisions, rotation, and line clears
+- [x] Implement board and piece model
+    - [x] Define the 7 tetromino shapes and their rotations
+    - [x] Implement a 10-wide board grid with spawn, move, rotate, and collision checks
+    - [x] Implement line-clear detection and scoring
+    - [x] Add a unit test or script that exercises collisions, rotation, and line clears
 - [ ] Implement terminal rendering within 24 rows
     - [ ] Render board, current piece, score, controls, and borders
     - [ ] Confirm total rendered height is ≤ 24 rows (automated check or snapshot test)
