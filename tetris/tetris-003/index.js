@@ -202,6 +202,102 @@ function render(arg) {
 // Default tick interval for the gravity loop, in milliseconds.
 const TICK_MS = 500;
 
+// Rotate a piece's blocks 90 degrees clockwise and normalize so the
+// smallest col and row offsets are 0. The O piece is symmetric under
+// this operation.
+function rotateBlocks(blocks) {
+    const maxR = Math.max(...blocks.map((b) => b[1]));
+    const rotated = blocks.map(([c, r]) => [maxR - r, c]);
+    const minC = Math.min(...rotated.map((b) => b[0]));
+    const minR = Math.min(...rotated.map((b) => b[1]));
+    return rotated.map(([c, r]) => [c - minC, r - minR]);
+}
+
+// Return a rotated copy of the piece, or the original if the rotation
+// would collide with walls, floor, or settled blocks.
+function rotatePiece(piece, board) {
+    if (!piece) return piece;
+    const rotated = { ...piece, blocks: rotateBlocks(piece.blocks) };
+    if (!pieceFits(rotated, board, 0, 0)) return piece;
+    return rotated;
+}
+
+// Translate the active piece by (dcol, drow) if it fits.
+function movePiece(piece, board, dcol, drow) {
+    if (!piece) return piece;
+    if (!pieceFits(piece, board, dcol, drow)) return piece;
+    return { ...piece, col: piece.col + dcol, row: piece.row + drow };
+}
+
+// Apply a named input to the state. Returns a new state object.
+// Recognized names: "left", "right", "down" (soft drop one row),
+// "rotate", "quit" (sets state.quit = true). Unknown names are ignored.
+// On soft drop, if the piece cannot move down, it is locked and the
+// next piece is spawned (same semantics as a gravity tick landing).
+function handleKey(state, name) {
+    const s = state || {};
+    const board = s.board || emptyBoard();
+    const piece = s.piece || null;
+    switch (name) {
+        case "left":
+            return { ...s, board, piece: movePiece(piece, board, -1, 0) };
+        case "right":
+            return { ...s, board, piece: movePiece(piece, board, 1, 0) };
+        case "rotate":
+            return { ...s, board, piece: rotatePiece(piece, board) };
+        case "down": {
+            if (!piece) return { ...s, board };
+            if (pieceFits(piece, board, 0, 1)) {
+                return { ...s, board, piece: { ...piece, row: piece.row + 1 } };
+            }
+            const nextType = s.nextType || randomType;
+            const newBoard = lockPiece(piece, board);
+            return { ...s, board: newBoard, nextType, piece: spawn(nextType()) };
+        }
+        case "quit":
+            return { ...s, board, quit: true };
+        default:
+            return { ...s, board };
+    }
+}
+
+// Parse a raw stdin chunk (string) into a named key, or null if
+// unrecognized. Arrow keys arrive as 3-byte escape sequences in raw
+// mode; q, Q, and Ctrl-C quit.
+function parseKey(data) {
+    if (data == null) return null;
+    const s = String(data);
+    if (s === "\x1b[D") return "left";
+    if (s === "\x1b[C") return "right";
+    if (s === "\x1b[B") return "down";
+    if (s === "\x1b[A") return "rotate";
+    if (s === "q" || s === "Q" || s === "\x03") return "quit";
+    return null;
+}
+
+// Attach a raw-mode keypress listener on stdin. onKey is called with the
+// named key for every recognized press. Returns a handle with stop().
+// stdin, setRawMode, etc. are injected so this can be unit-tested with
+// a fake stream.
+function startInput(stdin, onKey) {
+    const s = stdin || process.stdin;
+    if (typeof s.setRawMode === "function") s.setRawMode(true);
+    if (typeof s.setEncoding === "function") s.setEncoding("utf8");
+    if (typeof s.resume === "function") s.resume();
+    const listener = (data) => {
+        const name = parseKey(data);
+        if (name) onKey(name);
+    };
+    s.on("data", listener);
+    return {
+        stop() {
+            s.removeListener("data", listener);
+            if (typeof s.setRawMode === "function") s.setRawMode(false);
+            if (typeof s.pause === "function") s.pause();
+        },
+    };
+}
+
 // Start a gravity loop that calls tick(state) every intervalMs milliseconds,
 // redrawing via the provided draw function. Returns a handle with stop().
 // Pure enough to unit-test with injected timers and a fake draw.
@@ -217,6 +313,7 @@ function startGravity(initialState, draw, intervalMs, setIntervalFn, clearInterv
     return {
         stop() { clearI(id); },
         getState() { return state; },
+        setState(s) { state = s; },
     };
 }
 
@@ -233,6 +330,12 @@ module.exports = {
     emptyBoard,
     lockPiece,
     startGravity,
+    rotateBlocks,
+    rotatePiece,
+    movePiece,
+    handleKey,
+    parseKey,
+    startInput,
     PIECES,
     PIECE_TYPES,
     BOARD_COLS,
@@ -245,12 +348,23 @@ module.exports = {
 
 if (require.main === module) {
     // Run the gravity loop: draw to stdout each tick, clearing the screen.
-    const state = { score: 0, piece: spawn("T"), board: emptyBoard() };
+    let state = { score: 0, piece: spawn(randomType()), board: emptyBoard() };
     const draw = (s) => {
         // Move cursor home + clear screen so the board redraws in place.
         process.stdout.write("\x1b[H\x1b[2J" + render(s) + "\n");
     };
-    const handle = startGravity(state, draw, TICK_MS);
+    const handle = startGravity(state, (s) => { state = s; draw(s); }, TICK_MS);
+    const input = startInput(process.stdin, (name) => {
+        if (name === "quit") {
+            input.stop();
+            handle.stop();
+            process.stdout.write("\n");
+            process.exit(0);
+        }
+        state = handleKey(state, name);
+        handle.setState(state);
+        draw(state);
+    });
     // Exit cleanly on Ctrl-C.
-    process.on("SIGINT", () => { handle.stop(); process.exit(0); });
+    process.on("SIGINT", () => { input.stop(); handle.stop(); process.exit(0); });
 }
