@@ -4,11 +4,11 @@ Seed: ../spec.md — Build a terminal Tetris started with `npm start`, with
 the full display (board, score, controls, borders, game-over messages)
 fitting within 24 terminal rows.
 
-- [ ] Set up Node project
-    - [ ] Create `package.json` with `start` script running `node index.js`
-    - [ ] Pick and install a terminal rendering/input package (e.g. blessed or neo-blessed)
-    - [ ] Add a `.gitignore` for `node_modules`
-    - [ ] Verify `npm install` completes without errors
+- [x] Set up Node project
+    - [x] Create `package.json` with `start` script running `node index.js`
+    - [x] Pick and install a terminal rendering/input package (e.g. blessed or neo-blessed)
+    - [x] Add a `.gitignore` for `node_modules`
+    - [x] Verify `npm install` completes without errors
 - [ ] Implement board and piece model
     - [ ] Define the 7 tetromino shapes and their rotations
     - [ ] Implement a 10-wide board grid with spawn, move, rotate, and collision checks
