@@ -1,10 +1,16 @@
 // The factory: a loop around three machines. A planner keeps the plan, a
-// doer does one task a pass, and a validator checks the doer's work through
-// a chosen lens. Findings go back to the doer, which tries again, and a pass
-// gives up after a set number of attempts. The factory commits the work,
-// then the planner marks the task done and says whether the plan is
-// complete. The seed and the plan are files; the factory never reads the
-// plan.
+// doer does one task a pass, and a validator checks the doer's work.
+// Findings go back to the doer, which tries again, and a pass gives up
+// after a set number of attempts. The factory commits the work, then the
+// planner marks the task done and says whether the plan is complete.
+//
+// Each machine is a folder in machines/, the configuration of the harness
+// that runs it: its AGENTS.md says what the machine is and how it works,
+// machine.json names its harness and model, and its login sits beside
+// them, out of Git. The factory holds no instructions of its own for any
+// machine. It tells each one the situation: where the seed and the plan
+// are, the work to check, the findings, and the fields its result must
+// have. The seed and the plan are files; the factory never reads the plan.
 package main
 
 import (
@@ -29,33 +35,24 @@ type result struct {
 	Findings  []string `json:"findings"`
 }
 
-// machine is one of the three, and the harness that runs it.
+// machine is one of the three, read from its folder in machines/.
 type machine struct {
 	name    string
-	harness string
+	dir     string
+	harness string // pi, unless machine.json names another
+	model   string // passed to the harness when machine.json names one
 }
 
 // job is everything a pass needs to know.
 type job struct {
 	planner, doer, validator machine
 	target, seed, plan       string
-	lenses                   []string // the validator looks once through each
 	attempts                 int
-}
-
-// findings is what a validator found, looking through one lens.
-type findings struct {
-	lens  string
-	items []string
 }
 
 func main() {
 	seed := flag.String("seed", "", "the seed file that says what to build")
 	target := flag.String("target", "", "the folder to build in")
-	planner := flag.String("planner", "pi", "the harness that runs the planner")
-	doer := flag.String("doer", "pi", "the harness that runs the doer")
-	validator := flag.String("validator", "pi", "the harness that runs the validator")
-	lens := flag.String("lens", "testability", "what the validator looks for; several, separated by commas, are checked in turn")
 	attempts := flag.Int("attempts", 3, "how many attempts a pass gets before it gives up")
 	all := flag.Bool("all", false, "keep going until the plan is complete")
 	flag.Parse()
@@ -68,20 +65,19 @@ func main() {
 	}
 	seedPath, _ := filepath.Abs(*seed)
 	targetPath, _ := filepath.Abs(*target)
+
+	j := job{target: targetPath, seed: seedPath, attempts: *attempts}
+	j.plan = filepath.Join(targetPath, ".factory", "plan.md")
+	j.planner, j.doer, j.validator = loadMachine("planner"), loadMachine("doer"), loadMachine("validator")
+	for _, m := range []machine{j.planner, j.doer, j.validator} {
+		if err := m.signedIn(); err != nil {
+			die(err.Error())
+		}
+	}
+
 	if err := prepare(targetPath); err != nil {
 		die(err.Error())
 	}
-	j := job{
-		planner:   machine{"planner", *planner},
-		doer:      machine{"doer", *doer},
-		validator: machine{"validator", *validator},
-		target:    targetPath,
-		seed:      seedPath,
-		plan:      filepath.Join(targetPath, ".factory", "plan.md"),
-		lenses:    strings.Split(*lens, ","),
-		attempts:  *attempts,
-	}
-
 	for {
 		complete, err := pass(j)
 		if err != nil {
@@ -94,6 +90,129 @@ func main() {
 	if *all {
 		fmt.Println("factory stopped")
 	}
+}
+
+// machinesDir is machines/ in the factory's folder: the executable is
+// built into .build/ inside it.
+func machinesDir() string {
+	exe, _ := os.Executable()
+	exe, _ = filepath.EvalSymlinks(exe)
+	return filepath.Join(filepath.Dir(filepath.Dir(exe)), "machines")
+}
+
+// loadMachine reads a machine's folder: machine.json names its harness
+// and model; without one, the machine runs pi.
+func loadMachine(name string) machine {
+	m := machine{name: name, dir: filepath.Join(machinesDir(), name), harness: "pi"}
+	var config struct {
+		Harness string `json:"harness"`
+		Model   string `json:"model"`
+	}
+	if text, err := os.ReadFile(filepath.Join(m.dir, "machine.json")); err == nil {
+		json.Unmarshal(text, &config)
+	}
+	if config.Harness != "" {
+		m.harness = config.Harness
+	}
+	m.model = config.Model
+	return m
+}
+
+// kind is the harness's family, which decides how it is pointed at the
+// machine's folder: claude, codex, or pi and anything run like it.
+func (m machine) kind() string {
+	switch filepath.Base(m.harness) {
+	case "claude", "codex":
+		return filepath.Base(m.harness)
+	}
+	return "pi"
+}
+
+// login is the file a harness keeps its login in.
+func (m machine) login() string {
+	if m.kind() == "claude" {
+		return filepath.Join(m.dir, ".credentials.json")
+	}
+	return filepath.Join(m.dir, "auth.json")
+}
+
+// keyVariable is the environment variable holding the API key for the
+// machine's provider: the part of its model before the slash, or the
+// harness's own when the model names none.
+func (m machine) keyVariable() string {
+	provider, _, found := strings.Cut(m.model, "/")
+	if !found {
+		switch m.kind() {
+		case "claude":
+			return "ANTHROPIC_API_KEY"
+		case "codex":
+			return "CODEX_API_KEY"
+		}
+		return "PI_API_KEY"
+	}
+	switch provider {
+	case "google":
+		return "GEMINI_API_KEY"
+	case "openai-codex":
+		return "CODEX_API_KEY"
+	}
+	return strings.ToUpper(strings.ReplaceAll(provider, "-", "_")) + "_API_KEY"
+}
+
+// signedIn checks the machine has its own login, or its provider's API
+// key in the environment. Claude Code on a Mac keeps its login in the
+// Keychain, not in a file, so a token from `claude setup-token` counts too.
+func (m machine) signedIn() error {
+	if _, err := os.Stat(m.login()); err == nil {
+		return nil
+	}
+	if os.Getenv(m.keyVariable()) != "" {
+		return nil
+	}
+	if m.kind() == "claude" && os.Getenv("CLAUDE_CODE_OAUTH_TOKEN") != "" {
+		return nil
+	}
+	return fmt.Errorf("the %s cannot sign in: there is no %s in %s and no %s in the environment", m.name, filepath.Base(m.login()), m.dir, m.keyVariable())
+}
+
+// command is the harness, pointed at the machine's folder and at nothing
+// else, with the prompt on its standard input.
+func (m machine) command(target, prompt string) *exec.Cmd {
+	var args []string
+	var env string
+	switch m.kind() {
+	case "claude":
+		args = []string{"-p", "--setting-sources", "user"}
+		if m.model != "" {
+			args = append(args, "--model", m.model)
+		}
+		env = "CLAUDE_CONFIG_DIR=" + m.dir
+	case "codex":
+		args = []string{"exec"}
+		if m.model != "" {
+			args = append(args, "-m", m.model)
+		}
+		env = "CODEX_HOME=" + m.dir
+	default:
+		args = []string{"-p", "--no-session", "--no-context-files"}
+		if agents := filepath.Join(m.dir, "AGENTS.md"); exists(agents) {
+			args = append(args, "--append-system-prompt", agents)
+		}
+		if m.model != "" {
+			args = append(args, "--model", m.model)
+		}
+		env = "PI_CODING_AGENT_DIR=" + m.dir
+	}
+	cmd := exec.Command(m.harness, args...)
+	cmd.Dir = target
+	cmd.Env = append(os.Environ(), env)
+	cmd.Stdin = strings.NewReader(prompt)
+	return cmd
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // prepare makes sure the target exists and is in a Git repository.
@@ -112,10 +231,14 @@ func prepare(target string) error {
 // validator is satisfied, commits the work, and has the planner record it.
 // It says whether the planner found the plan complete.
 func pass(j job) (bool, error) {
-	_, err := os.Stat(j.plan)
-	hadPlan := err == nil
+	hadPlan := exists(j.plan)
 
-	r, err := run(j.planner, j.target, plannerPrompt(j, ""))
+	situation := "Say whether the plan is complete."
+	if !hadPlan {
+		situation = "There is no plan yet: write it from the seed."
+	}
+	say("planner", situation)
+	r, err := run(j.planner, j.target, plannerPrompt(j, situation))
 	if err != nil {
 		return false, err
 	}
@@ -136,21 +259,24 @@ func pass(j job) (bool, error) {
 	if err := commit(j.target, task); err != nil {
 		return false, err
 	}
+	say("factory", "committed: "+task)
 
-	r, err = run(j.planner, j.target, plannerPrompt(j, task))
+	situation = fmt.Sprintf("The doer has done the task %q and its work is committed: mark that task done in the plan.", task)
+	say("planner", situation)
+	r, err = run(j.planner, j.target, plannerPrompt(j, situation))
 	if err != nil {
 		return false, err
 	}
 	return r.Complete, commit(j.target, "Update the plan")
 }
 
-// attempt has the doer work and the validator decide, once through each
-// lens, until every lens is satisfied or the attempts run out. It returns
-// the task the doer did.
+// attempt has the doer work and the validator decide, until the validator
+// is satisfied or the attempts run out. It returns the task the doer did.
 func attempt(j job) (string, error) {
-	var found []findings
+	var findings []string
 	for i := 0; i < j.attempts; i++ {
-		d, err := run(j.doer, j.target, doerPrompt(j, found))
+		say("doer", fmt.Sprintf("attempt %d of %d", i+1, j.attempts))
+		d, err := run(j.doer, j.target, doerPrompt(j, findings))
 		if err != nil {
 			return "", err
 		}
@@ -161,86 +287,72 @@ func attempt(j job) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		found = nil
-		for _, lens := range j.lenses {
-			v, err := run(j.validator, j.target, validatorPrompt(j, lens, changed))
-			if err != nil {
-				return "", err
-			}
-			if !v.Satisfied {
-				found = append(found, findings{lens, v.Findings})
-			}
+		say("validator", "checking the staged work")
+		v, err := run(j.validator, j.target, validatorPrompt(j, changed))
+		if err != nil {
+			return "", err
 		}
-		if len(found) == 0 {
+		if v.Satisfied {
 			return d.Task, nil
 		}
+		findings = v.Findings
 	}
 	return "", fmt.Errorf("the pass hit its limit of %d attempts; the work is left in the target", j.attempts)
 }
 
-func plannerPrompt(j job, committed string) string {
-	var record string
-	if committed != "" {
-		record = fmt.Sprintf(`The doer has done the task %q and its work is committed. Mark that task done in the plan, and any subtasks under it, by changing "[ ]" to "[x]". Change nothing else.`, committed)
-	}
-	return fmt.Sprintf(`You are the planner. You keep the plan.
-The seed, which says what to build, is %s
+// The prompts say what the situation is, not what the machine is: that is
+// the machine's own AGENTS.md.
+
+func plannerPrompt(j job, situation string) string {
+	return fmt.Sprintf(`The seed, which says what to build, is %s
 The plan is %s
 
-If there is no plan yet, read the seed and write the plan: the work broken into a few small tasks, in order, as a checklist of "- [ ] task" lines.
 %s
-Don't do any task yourself and don't commit.
 
 End your answer with your result: one line of JSON, alone on the last line, with the field "complete" true if every task in the plan is done and false otherwise. For example:
 {"complete": false}
-`, j.seed, j.plan, record)
+`, j.seed, j.plan, situation)
 }
 
-func doerPrompt(j job, found []findings) string {
+func doerPrompt(j job, findings []string) string {
 	var retry string
-	for _, f := range found {
-		retry += fmt.Sprintf(`
-The validator looked at your last attempt through the lens of %s and was not satisfied. Its findings:
+	if len(findings) > 0 {
+		retry = fmt.Sprintf(`The validator was not satisfied with your last attempt. Its findings:
 - %s
-`, f.lens, strings.Join(f.items, "\n- "))
+
+`, strings.Join(findings, "\n- "))
 	}
-	if retry != "" {
-		retry += `Record each finding as a subtask of the task in progress: an indented "  - [ ] finding" line under it. Then fix them all, and mark each subtask done.
-`
-	}
-	return fmt.Sprintf(`You are the doer. You do one task of the plan.
-The seed, which says what to build, is %s
+	return fmt.Sprintf(`The seed, which says what to build, is %s
 The plan is %s
 
-Read the plan and do the first task that isn't done, in real code in the current folder. Do only that one task. Work only in the current folder: don't change, stage, unstage or delete anything outside it, whatever you find there. Don't mark the task done: the planner does that once your work is committed. Don't commit: the factory commits your work.
-%s
-End your answer with your result: one line of JSON, alone on the last line, with the field "task" naming the task you did. For example:
+Do the first task in the plan that isn't done, in the current folder.
+
+%sEnd your answer with your result: one line of JSON, alone on the last line, with the field "task" naming the task you did. For example:
 {"task": "set up the project"}
 `, j.seed, j.plan, retry)
 }
 
-func validatorPrompt(j job, lens, changed string) string {
+func validatorPrompt(j job, changed string) string {
 	files := "- " + strings.Join(strings.Fields(changed), "\n- ")
-	return fmt.Sprintf(`You are the validator. Look at the work the doer just did, through one lens only: %s.
-The seed, which says what to build, is %s
+	return fmt.Sprintf(`The seed, which says what to build, is %s
 The plan is %s
 
-The work is staged in the current folder. These files changed:
+The doer's work is staged in the current folder. These files changed:
 %s
-See the changes with "git diff --cached -- ." in the current folder. Judge only this folder: anything elsewhere in the repository is not the doer's work and not yours to report. Change neither the plan nor the work, write no files and don't commit.
 
-End your answer with your result: one line of JSON, alone on the last line, with the field "satisfied" true if the work is good enough through that lens, and "findings", a list of short strings saying what must change, empty when satisfied. For example:
+End your answer with your result: one line of JSON, alone on the last line, with the field "satisfied" true if the work is good enough, and "findings", a list of short strings saying what must change, empty when satisfied. For example:
 {"satisfied": false, "findings": ["the board logic has no unit tests"]}
-`, lens, j.seed, j.plan, files)
+`, j.seed, j.plan, files)
 }
 
-// run runs a machine once, in the target, and reads its result. The
-// prompt goes in on standard input, the way pi, claude and codex all read
-// it in print mode, so its size is never a command-line problem.
+// say tells whoever is watching what the factory is about to do.
+func say(who, what string) {
+	fmt.Printf("\n[%s] %s\n", who, what)
+}
+
+// run runs a machine once, in the target, and reads its result.
 func run(m machine, target, prompt string) (result, error) {
-	cmd := exec.Command(m.harness, "-p")
-	cmd.Dir = target
-	cmd.Stdin = strings.NewReader(prompt)
+	cmd := m.command(target, prompt)
 	var answer bytes.Buffer
 	cmd.Stdout = io.MultiWriter(os.Stdout, &answer)
 	cmd.Stderr = os.Stderr

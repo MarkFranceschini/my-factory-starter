@@ -30,6 +30,17 @@ Skills, in `.agents/skills/` at the repository's root:
 
 If your harness doesn't load skills, read the skill's `SKILL.md` and follow it.
 
+## Machines
+
+Each machine is a folder in `factory/machines/<name>/`: its `AGENTS.md`
+holds its instructions, `machine.json` names its harness and model, and
+its login sits beside them, ignored by Git. A new machine needs a login
+beside it or its provider's API key in the environment, or the factory
+refuses to start. For pi, link rather than copy: `ln -s ~/.pi/agent/auth.json
+factory/machines/<name>/auth.json`. An Anthropic login rotates its token
+every time it refreshes, so separate copies go stale and lock each other
+out; one shared file stays fresh.
+
 ## Checks
 
 The factory is Go, with godog running `factory/spec/features/` as its suite.

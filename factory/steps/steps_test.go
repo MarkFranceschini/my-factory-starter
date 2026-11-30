@@ -25,14 +25,13 @@ type world struct {
 	target  string // the target, as given on the command line
 	seed    string // the seed file
 
-	noSeed    bool   // leave --seed out of the next run
-	noTarget  bool   // leave --target out of the next run
-	noHarness bool   // leave the machines' harnesses out of the next run
-	lens      string // --lens for the next run, if chosen
-	attempts  string // --attempts for the next run, if chosen
-	output    string // what the last run printed, stdout and stderr together
-	exit      int    // and how it ended
-	start     string // the repository's HEAD before the last run
+	noSeed    bool     // leave --seed out of the next run
+	noTarget  bool     // leave --target out of the next run
+	keys      []string // API keys in the next run's environment, as NAME=value
+	attempts  string   // --attempts for the next run, if chosen
+	output    string   // what the last run printed, stdout and stderr together
+	exit      int      // and how it ended
+	start     string   // the repository's HEAD before the last run
 	trees     map[string]string
 	unrelated string // the factory's files and unrelated changes, as they were
 }
@@ -68,7 +67,12 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	// Given
 	sc.Step(`^no seed is chosen$`, w.noSeedIsChosen)
 	sc.Step(`^no target is chosen$`, w.noTargetIsChosen)
-	sc.Step(`^no harness is chosen$`, w.noHarnessIsChosen)
+	sc.Step(`^no harness is chosen for the (planner|doer|validator)$`, w.noHarnessIsChosenFor)
+	sc.Step(`^the (planner|doer|validator)'s AGENTS\.md says "([^"]*)"$`, w.theMachinesAgentsMdSays)
+	sc.Step(`^the (planner|doer|validator) has its own login$`, w.theMachineHasItsOwnLogin)
+	sc.Step(`^the (planner|doer|validator) has no login$`, w.theMachineHasNoLogin)
+	sc.Step(`^there is an API key for the (planner|doer|validator)'s provider$`, w.thereIsAnAPIKeyFor)
+	sc.Step(`^there is no API key for the (planner|doer|validator)'s provider$`, w.thereIsNoAPIKeyFor)
 	sc.Step(`^the seed has been deleted$`, w.theSeedHasBeenDeleted)
 	sc.Step(`^the target folder does not exist$`, w.theTargetFolderDoesNotExist)
 	sc.Step(`^the target is outside any Git repository$`, w.theTargetIsOutsideAnyGitRepository)
@@ -99,6 +103,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^it reports that it could not run the (planner|doer|validator)$`, w.itReportsThatItCouldNotRunTheMachine)
 	sc.Step(`^it reports that it could not read the (planner|doer|validator)'s result$`, w.itReportsThatItCouldNotReadTheMachinesResult)
 	sc.Step(`^it reports that the pass hit its limit$`, w.itReportsThatThePassHitItsLimit)
+	sc.Step(`^it reports that the (planner|doer|validator) cannot sign in$`, w.itReportsThatTheMachineCannotSignIn)
 	sc.Step(`^the factory has stopped$`, w.theFactoryHasStopped)
 
 	// Then: the machines
@@ -111,7 +116,11 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the doer was pointed at the plan and at the seed$`, w.theDoerWasPointedAtThePlanAndAtTheSeed)
 	sc.Step(`^the planner was asked for a result with the field "([^"]*)"$`, w.thePlannerWasAskedForAResultWithTheField)
 	sc.Step(`^the validator was asked for a result with the fields "([^"]*)" and "([^"]*)"$`, w.theValidatorWasAskedForAResultWithTheFields)
-	sc.Step(`^the validator was given "([^"]*)"$`, w.theValidatorWasGiven)
+	sc.Step(`^the (planner|doer|validator) was given "([^"]*)"$`, w.theMachineWasGiven)
+	sc.Step(`^it was not given "([^"]*)"$`, w.theValidatorWasNotGiven)
+	sc.Step(`^the (planner|doer|validator) signed in with its own login$`, w.theMachineSignedInWithItsOwnLogin)
+	sc.Step(`^the (planner|doer|validator) signed in with the API key$`, w.theMachineSignedInWithTheAPIKey)
+	sc.Step(`^the (planner|doer|validator)'s login is ignored by Git$`, w.theMachinesLoginIsIgnoredByGit)
 	sc.Step(`^the validator was given the work for the second task$`, w.theValidatorWasGivenTheWorkForTheSecondTask)
 	sc.Step(`^it was not given the work for the first task$`, w.itWasNotGivenTheWorkForTheFirstTask)
 	sc.Step(`^the doer was given the validator's findings$`, w.theDoerWasGivenTheValidatorsFindings)
@@ -148,15 +157,31 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 
 // ---- Background ----
 
-// The copy needs only the factory's own code. Go dependencies come from the
-// shared module cache, so there is nothing to link.
+// The copy needs only the factory's own code and its machines' folders,
+// without their logins: each example gives its machines their own. Go
+// dependencies come from the shared module cache, so there is nothing to
+// link. The copy is a Git repository of its own, so the examples can ask
+// what it ignores.
 func (w *world) aCopyOfTheFactory() error {
 	copy := filepath.Join(w.dir, "factory")
 	if err := os.Mkdir(copy, 0o755); err != nil {
 		return err
 	}
 	w.factory = filepath.Join(copy, "factory")
-	return run("", "cp", "../factory", "../main.go", "../go.mod", "../go.sum", copy)
+	if err := run("", "cp", "-R", "../factory", "../main.go", "../go.mod", "../go.sum", "../machines", copy); err != nil {
+		return err
+	}
+	for _, role := range []string{"planner", "doer", "validator"} {
+		for _, login := range []string{"auth.json", ".credentials.json"} {
+			os.Remove(filepath.Join(w.machineDir(role), login))
+		}
+	}
+	return run(copy, "git", "init", "-q")
+}
+
+// machineDir is a machine's folder in the copy: its harness's configuration.
+func (w *world) machineDir(role string) string {
+	return filepath.Join(filepath.Dir(w.factory), "machines", role)
 }
 
 // The target lives in a test repository with one commit already, so the
@@ -179,9 +204,12 @@ func (w *world) aSeedDescribingTetris() error {
 }
 
 // The double plays whichever machine its file is named after: planner,
-// doer or validator. It is called the way pi is, `<machine> -p` with the
-// prompt on standard input, in the target, and writes each prompt to its
-// own file under calls/<machine>/. Then:
+// doer or validator. It is called the way pi is, `<machine> -p ...` with
+// the prompt on standard input, in the target, and writes what it was
+// given to its own file under calls/<machine>/: the configuration folder
+// it was pointed at, whether that folder holds a login, whether the
+// provider's API key is in its environment, the AGENTS.md it was handed,
+// and the prompt. Then:
 //
 //   - the planner writes the plan "- [ ] alpha" and "- [ ] beta" if there
 //     is none, marks done every task whose work is committed, and answers
@@ -204,7 +232,18 @@ here="$(dirname "$0")"
 role="$(basename "$0")"
 mkdir -p "$here/calls/$role"
 n=$(ls "$here/calls/$role" | wc -l | tr -d ' ')
-cat > "$here/calls/$role/$n"
+{
+  echo "dir: ${PI_CODING_AGENT_DIR:-}"
+  if [ -f "${PI_CODING_AGENT_DIR:-/nowhere}/auth.json" ]; then echo "login: yes"; else echo "login: no"; fi
+  if [ -n "${ANTHROPIC_API_KEY:-}" ]; then echo "key: yes"; else echo "key: no"; fi
+  prev=""
+  for arg in "$@"; do
+    if [ "$prev" = "--append-system-prompt" ]; then echo "system:"; cat "$arg"; echo; fi
+    prev="$arg"
+  done
+  echo "---"
+  cat
+} > "$here/calls/$role/$n"
 n=$((n + 1))
 plan=.factory/plan.md
 case "$role" in
@@ -269,7 +308,7 @@ esac
 const fakePi = `#!/usr/bin/env bash
 here="$(dirname "$0")"
 mkdir -p "$here/calls/pi"
-cat > "$here/calls/pi/$(ls "$here/calls/pi" | wc -l | tr -d ' ')"
+{ echo "dir: ${PI_CODING_AGENT_DIR:-}"; echo "---"; cat; } > "$here/calls/pi/$(ls "$here/calls/pi" | wc -l | tr -d ' ')"
 echo '{"complete": true, "satisfied": true, "findings": []}'
 `
 
@@ -277,6 +316,9 @@ func (w *world) machine(role string) string {
 	return filepath.Join(w.dir, role)
 }
 
+// installDouble puts the double in place and names it, by path, as the
+// machine's harness in the copy's machines/<role>/machine.json, with a
+// login of its own beside it. The fake pi goes first on the PATH.
 func (w *world) installDouble(role string) error {
 	bin := filepath.Join(w.dir, "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
@@ -285,7 +327,17 @@ func (w *world) installDouble(role string) error {
 	if err := os.WriteFile(filepath.Join(bin, "pi"), []byte(fakePi), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(w.machine(role), []byte(double), 0o755)
+	if err := os.WriteFile(w.machine(role), []byte(double), 0o755); err != nil {
+		return err
+	}
+	if err := w.configure(role, `{"harness": "`+w.machine(role)+`", "model": "anthropic/claude-opus-4-7"}`); err != nil {
+		return err
+	}
+	return w.theMachineHasItsOwnLogin(role)
+}
+
+func (w *world) configure(role, config string) error {
+	return os.WriteFile(filepath.Join(w.machineDir(role), "machine.json"), []byte(config+"\n"), 0o644)
 }
 
 func (w *world) thePlannerPlansAlphaAndBeta() error   { return w.installDouble("planner") }
@@ -309,19 +361,49 @@ func (w *world) theFactoryHasStagedAndUnstagedChanges() error {
 	if err := os.WriteFile(filepath.Join(w.repo, "staged.txt"), []byte("staged\n"), 0o644); err != nil {
 		return err
 	}
-	if err := run(w.repo, "git", "add", "staged.txt"); err != nil {
-		return err
-	}
-	var err error
-	w.unrelated, err = w.unrelatedState()
-	return err
+	return run(w.repo, "git", "add", "staged.txt")
 }
 
 // ---- Given ----
 
-func (w *world) noSeedIsChosen() error    { w.noSeed = true; return nil }
-func (w *world) noTargetIsChosen() error  { w.noTarget = true; return nil }
-func (w *world) noHarnessIsChosen() error { w.noHarness = true; return nil }
+func (w *world) noSeedIsChosen() error   { w.noSeed = true; return nil }
+func (w *world) noTargetIsChosen() error { w.noTarget = true; return nil }
+
+// With no harness named, the machine runs pi: the fake one on the PATH.
+func (w *world) noHarnessIsChosenFor(role string) error {
+	return w.configure(role, `{"model": "anthropic/claude-opus-4-7"}`)
+}
+
+func (w *world) theMachinesAgentsMdSays(role, text string) error {
+	return os.WriteFile(filepath.Join(w.machineDir(role), "AGENTS.md"), []byte(text+"\n"), 0o644)
+}
+
+// The lens lives in the validator's AGENTS.md, not in the factory.
+func (w *world) theValidatorsLensIs(lens string) error {
+	return w.theMachinesAgentsMdSays("validator", "Look at the work through one lens: "+lens+".")
+}
+
+// A login is whatever file the harness keeps it in; the double, like pi,
+// looks for auth.json.
+func (w *world) theMachineHasItsOwnLogin(role string) error {
+	return os.WriteFile(filepath.Join(w.machineDir(role), "auth.json"), []byte("{}\n"), 0o600)
+}
+
+func (w *world) theMachineHasNoLogin(role string) error {
+	return os.Remove(filepath.Join(w.machineDir(role), "auth.json"))
+}
+
+// The doubles' model is anthropic/..., so the provider's key is Anthropic's.
+func (w *world) thereIsAnAPIKeyFor(role string) error {
+	w.keys = append(w.keys, "ANTHROPIC_API_KEY=example-key")
+	return nil
+}
+
+// Runs never see the keys in the developer's environment, so there is
+// nothing to do.
+func (w *world) thereIsNoAPIKeyFor(role string) error {
+	return nil
+}
 
 func (w *world) theSeedHasBeenDeleted() error {
 	return os.Remove(w.seed)
@@ -395,11 +477,6 @@ func (w *world) thePlanIsKeptInProse() error {
 	return w.tell("prose-plan", "")
 }
 
-func (w *world) theValidatorsLensIs(lens string) error {
-	w.lens = lens
-	return nil
-}
-
 func (w *world) theFactoryAllowsAtMostThreeAttempts() error {
 	w.attempts = "3"
 	return nil
@@ -443,6 +520,11 @@ func (w *world) runFactory(extra ...string) error {
 		return err
 	}
 	w.start = strings.TrimSpace(head)
+	// The factory's own files and the unrelated changes, as they are now,
+	// before the run: the example's machines are already configured.
+	if w.unrelated, err = w.unrelatedState(); err != nil {
+		return err
+	}
 
 	var args []string
 	if !w.noSeed {
@@ -451,21 +533,21 @@ func (w *world) runFactory(extra ...string) error {
 	if !w.noTarget {
 		args = append(args, "--target", w.target)
 	}
-	if !w.noHarness {
-		for _, role := range []string{"planner", "doer", "validator"} {
-			args = append(args, "--"+role, w.machine(role))
-		}
-	}
-	if w.lens != "" {
-		args = append(args, "--lens", w.lens)
-	}
 	if w.attempts != "" {
 		args = append(args, "--attempts", w.attempts)
 	}
 	args = append(args, extra...)
 	cmd := exec.Command(w.factory, args...)
 	cmd.Dir = w.repo
-	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(w.dir, "bin")+":"+os.Getenv("PATH"))
+	// The run sees no API key but the example's, whatever the developer has.
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.Contains(kv, "_API_KEY=") {
+			env = append(env, kv)
+		}
+	}
+	env = append(env, "PATH="+filepath.Join(w.dir, "bin")+":"+os.Getenv("PATH"))
+	cmd.Env = append(env, w.keys...)
 	out, err := cmd.CombinedOutput()
 	w.output = string(out)
 	w.exit = cmd.ProcessState.ExitCode()
@@ -496,6 +578,10 @@ func (w *world) itReportsThatItCouldNotReadTheMachinesResult(role string) error 
 
 func (w *world) itReportsThatThePassHitItsLimit() error {
 	return w.reported("hit its limit")
+}
+
+func (w *world) itReportsThatTheMachineCannotSignIn(role string) error {
+	return w.reported(role + " cannot sign in")
 }
 
 func (w *world) reported(what string) error {
@@ -617,13 +703,58 @@ func (w *world) theValidatorWasAskedForAResultWithTheFields(first, second string
 	return w.wasAskedForTheFields("validator", first, second)
 }
 
-func (w *world) theValidatorWasGiven(text string) error {
-	prompt, err := w.lastCall("validator")
+func (w *world) theMachineWasGiven(role, text string) error {
+	given, err := w.lastCall(role)
 	if err != nil {
 		return err
 	}
-	if !strings.Contains(prompt, text) {
-		return fmt.Errorf("the validator's prompt does not mention %q:\n%s", text, prompt)
+	if !strings.Contains(given, text) {
+		return fmt.Errorf("the %s was not given %q:\n%s", role, text, given)
+	}
+	return nil
+}
+
+func (w *world) theValidatorWasNotGiven(text string) error {
+	given, err := w.lastCall("validator")
+	if err != nil {
+		return err
+	}
+	if strings.Contains(given, text) {
+		return fmt.Errorf("the validator was given %q:\n%s", text, given)
+	}
+	return nil
+}
+
+// The double records the configuration folder it was pointed at, and
+// whether a login or the provider's key was there.
+func (w *world) signedIn(role string, how string) error {
+	given, err := w.lastCall(role)
+	if err != nil {
+		return err
+	}
+	header, _, _ := strings.Cut(given, "\n---\n")
+	dir, _ := filepath.EvalSymlinks(w.machineDir(role))
+	if !strings.Contains(header, "dir: "+dir+"\n") || !strings.Contains(header, how+"\n") {
+		return fmt.Errorf("the %s was run with:\n%s", role, header)
+	}
+	return nil
+}
+
+func (w *world) theMachineSignedInWithItsOwnLogin(role string) error {
+	return w.signedIn(role, "login: yes")
+}
+
+func (w *world) theMachineSignedInWithTheAPIKey(role string) error {
+	if err := w.signedIn(role, "login: no"); err != nil {
+		return err
+	}
+	return w.signedIn(role, "key: yes")
+}
+
+func (w *world) theMachinesLoginIsIgnoredByGit(role string) error {
+	login := filepath.Join("machines", role, "auth.json")
+	if err := run(filepath.Dir(w.factory), "git", "check-ignore", "-q", login); err != nil {
+		return fmt.Errorf("%s is not ignored by Git", login)
 	}
 	return nil
 }
@@ -1019,7 +1150,7 @@ func (w *world) unrelatedState() (string, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && d.Name() == ".build" {
+		if d.IsDir() && (d.Name() == ".build" || d.Name() == ".git") {
 			return filepath.SkipDir
 		}
 		if d.IsDir() {

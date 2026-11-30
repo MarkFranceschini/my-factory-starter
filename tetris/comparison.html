@@ -123,10 +123,33 @@
   <p>On its second check the validator ran <code>git diff --cached</code> from inside the target. That shows the whole repository's staged changes, so it saw another target's half-built files and the factory's own staged spec, and reported them as findings. The doer, told to address findings, deleted the other target and reset the spec. The factory's commit is scoped to the target, so nothing wrong was committed, but the working tree was damaged and had to be restored.</p>
   <p>The fix was two sentences of prompt: the validator diffs only the current folder and judges nothing outside it, and the doer may not change, stage or delete anything outside the folder. The deeper lesson is the one the course is heading for: a factory can only fence off what it commits, and agents reach wherever they can see.</p>
 
+  <h2>Homework 3: the same factory, configured from folders</h2>
+  <p>Three more generations from the same seed, built after the machines moved out of the code into <code>factory/machines/&lt;name&gt;/</code>. Between builds nothing in the factory changed: only a paragraph in the validator's <code>AGENTS.md</code>, then one line in the doer's <code>machine.json</code>.</p>
+  <table>
+    <tr><th></th><th>tetris-003</th><th>tetris-003-security</th><th>tetris-003-mixed</th></tr>
+    <tr><td>Changed from the last</td><td>machines in folders</td><td>validator lens: security</td><td>doer on Sonnet 4.6, validator on Opus 4.7</td></tr>
+    <tr><td>Plan</td><td class="num">8 tasks</td><td class="num">5 tasks</td><td class="num">4 tasks</td></tr>
+    <tr><td>Wall clock</td><td class="num">18 min</td><td class="num">5½ min</td><td class="num">4 min</td></tr>
+    <tr><td>Validator findings recorded</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+    <tr><td>Game code</td><td class="num">425 lines, 1 file</td><td class="num">464 lines, 4 files</td><td class="num">433 lines, 3 files</td></tr>
+    <tr><td>Tests</td><td class="num">861 lines, 7 files</td><td class="num">271 lines, 3 files</td><td class="num">204 lines, 2 files</td></tr>
+    <tr><td>node_modules in Git</td><td>no</td><td>no</td><td>no</td></tr>
+    <tr><td>Manual play-test in plan</td><td>no</td><td>no</td><td>no</td></tr>
+  </table>
+  <ul>
+    <li><span class="tag traced">traced</span>Three instructions written into folders, none into code, held in every build: a <code>.gitignore</code> for dependencies, no task that needs a person at a keyboard, and no process left running. Homework 2's two hangs and two <code>node_modules</code> commits did not recur.</li>
+    <li><span class="tag other">other</span>Did the findings follow the lens? There were none to follow. The testability validator was satisfied first time on all 8 tasks, and so was the security validator on all 5. The doers now write tests unprompted, because the planner's and doer's instructions ask for work that can be checked by running it. With testability built into the plan, the validator has less to say.</li>
+    <li><span class="tag other">other</span>Does a second pair of eyes from another model find things the first missed? Not here. Sonnet 4.6 as doer, with Opus 4.7 checking, produced a smaller plan and fewer tests, finished fastest, and the validator never objected. The difference it did make is cost and speed, not findings.</li>
+    <li><span class="tag missed">missed</span>Test volume fell from 861 lines to 204 across the three. No lens asked for coverage, so none noticed. A validator only sees through the lens it is given.</li>
+  </ul>
+  <p class="finding">A lesson learnt on the way: a copied Anthropic login rotates its token on refresh, so three copies locked each other out after the first call. The machines now share one login through symlinks.</p>
+
   <h2>Play them</h2>
   <pre>npm --prefix tetris/tetris-001 start
 npm --prefix tetris/tetris-002 start
-npm --prefix tetris/tetris-002 test</pre>
+npm --prefix tetris/tetris-003 start
+npm --prefix tetris/tetris-003-security start
+npm --prefix tetris/tetris-003-mixed start</pre>
   <p>For the Maven submission: a screenshot of each game, the lens name (testability), and the "traced" list above as the answer to what validation changed.</p>
 
   <footer>Numbers come from the targets' git history and from pi's session records under <code>~/.pi/agent/sessions</code>. Built on 2026-11-29.</footer>
